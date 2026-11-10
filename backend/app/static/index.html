@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DepTrace // Software Supply-Chain Blast Radius Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #06080d;
+      --bg-panel: #0d1117;
+      --bg-subtle: #161b22;
+      --bg-card: #0e131c;
+      --border-subtle: #21262d;
+      --border-accent: #30363d;
+      --text-main: #f0f6fc;
+      --text-muted: #8b949e;
+      --text-dim: #484f58;
+      --accent-cyan: #00e5ff;
+      --accent-emerald: #00f090;
+      --accent-amber: #f59e0b;
+      --accent-crimson: #ff3366;
+      --accent-purple: #a855f7;
+      --glow-cyan: 0 0 20px rgba(0, 229, 255, 0.25);
+      --glow-crimson: 0 0 20px rgba(255, 51, 102, 0.3);
+      --glow-emerald: 0 0 20px rgba(0, 240, 144, 0.25);
+      --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-display);
+      line-height: 1.5;
+      overflow-x: hidden;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Scanline & ambient grid overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: 
+        radial-gradient(circle at 15% 15%, rgba(0, 229, 255, 0.04) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(255, 51, 102, 0.03) 0%, transparent 40%),
+        linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* TOP BAR / TELEMETRY HEADER */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(13, 17, 23, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1.5rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border: 2px solid var(--accent-cyan);
+      box-shadow: var(--glow-cyan);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-cyan);
+      font-size: 0.85rem;
+    }
+
+    .brand-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+
+    .brand-version {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--accent-cyan);
+      padding: 1px 6px;
+      background: rgba(0, 229, 255, 0.1);
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      border-radius: 4px;
+    }
+
+    .telemetry-strip {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+    }
+
+    .telemetry-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 8px var(--accent-emerald);
+    }
+
+    .status-dot.warn {
+      background: var(--accent-amber);
+      box-shadow: 0 0 8px var(--accent-amber);
+    }
+
+    .auth-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-accent);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      transition: all 0.2s ease;
+    }
+
+    .auth-badge:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: var(--glow-cyan);
+    }
+
+    /* NAVIGATION TABS */
+    nav {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      gap: 0.25rem;
+      padding: 0 1.5rem;
+    }
+
+    .nav-tab {
+      padding: 0.75rem 1.25rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.2s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text-main);
+    }
+
+    .nav-tab.active {
+      color: var(--accent-cyan);
+      border-bottom-color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.04);
+    }
+
+    .nav-num {
+      color: var(--text-dim);
+      font-size: 0.7rem;
+    }
+
+    /* MAIN CONTENT AREA */
+    main {
+      flex: 1;
+      padding: 1.5rem;
+      position: relative;
+      z-index: 2;
+      max-width: 1600px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* DASHBOARD CARDS & GRIDS */
+    .grid-dashboard {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 1.5rem;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-header {
+      padding: 0.85rem 1.25rem;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-body {
+      padding: 1.25rem;
+      flex: 1;
+    }
+
+    /* BUTTONS & CONTROLS */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
+      outline: none;
+    }
+
+    .btn-primary {
+      background: var(--accent-cyan);
+      color: #000;
+    }
+
+    .btn-primary:hover {
+      box-shadow: var(--glow-cyan);
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      background: transparent;
+      border-color: var(--border-accent);
+      color: var(--text-main);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .btn-danger {
+      background: rgba(255, 51, 102, 0.15);
+      border-color: var(--accent-crimson);
+      color: var(--accent-crimson);
+    }
+
+    .btn-danger:hover {
+      box-shadow: var(--glow-crimson);
+      background: var(--accent-crimson);
+      color: #fff;
+    }
+
+    /* FORM INPUTS */
+    .form-group {
+      margin-bottom: 1rem;
+    }
+
+    .form-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .form-input, .form-textarea, .form-select {
+      width: 100%;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 0.5rem 0.75rem;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .form-input:focus, .form-textarea:focus, .form-select:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 1px var(--accent-cyan);
+    }
+
+    .form-textarea {
+      resize: vertical;
+      min-height: 140px;
+      line-height: 1.4;
+    }
+
+    /* DROPZONE */
+    .dropzone {
+      border: 2px dashed var(--border-accent);
+      border-radius: 8px;
+      padding: 1.75rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(22, 27, 34, 0.4);
+      transition: all 0.2s ease;
+      margin-bottom: 1rem;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.05);
+    }
+
+    .dropzone-icon {
+      font-size: 2rem;
+      margin-bottom: 0.5rem;
+      color: var(--accent-cyan);
+    }
+
+    .dropzone-text {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* PRESET BUTTONS */
+    .presets-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-bottom: 1rem;
+    }
+
+    .preset-pill {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.3rem 0.6rem;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .preset-pill:hover {
+      border-color: var(--accent-cyan);
+      color: var(--text-main);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    /* HEALTH SCORE GAUGE */
+    .gauge-container {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      padding: 1rem;
+      background: var(--bg-subtle);
+      border-radius: 8px;
+      margin-bottom: 1.25rem;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .gauge-circle {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 1.5rem;
+      border: 4px solid var(--accent-emerald);
+      color: var(--accent-emerald);
+      box-shadow: var(--glow-emerald);
+      background: var(--bg-panel);
+    }
+
+    .gauge-circle.warn {
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+      box-shadow: 0 0 15px rgba(245, 158, 11, 0.25);
+    }
+
+    .gauge-circle.danger {
+      border-color: var(--accent-crimson);
+      color: var(--accent-crimson);
+      box-shadow: var(--glow-crimson);
+    }
+
+    .gauge-meta h3 {
+      font-size: 1.1rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .gauge-meta p {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* STATS SUMMARY BAR */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .stat-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      padding: 0.75rem;
+      border-radius: 6px;
+    }
+
+    .stat-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-top: 0.25rem;
+    }
+
+    .stat-value.danger { color: var(--accent-crimson); }
+    .stat-value.warn { color: var(--accent-amber); }
+    .stat-value.cyan { color: var(--accent-cyan); }
+    .stat-value.emerald { color: var(--accent-emerald); }
+
+    /* DEPENDENCIES & TRIAGE TABLE */
+    .table-container {
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      text-align: left;
+    }
+
+    th {
+      background: var(--bg-subtle);
+      padding: 0.6rem 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    td {
+      padding: 0.6rem 0.85rem;
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .badge-ok {
+      background: rgba(0, 240, 144, 0.1);
+      color: var(--accent-emerald);
+      border: 1px solid rgba(0, 240, 144, 0.3);
+    }
+
+    .badge-broken {
+      background: rgba(255, 51, 102, 0.15);
+      color: var(--accent-crimson);
+      border: 1px solid rgba(255, 51, 102, 0.4);
+      animation: pulse-border 1.5s infinite;
+    }
+
+    @keyframes pulse-border {
+      0% { box-shadow: 0 0 0 rgba(255, 51, 102, 0); }
+      50% { box-shadow: 0 0 8px rgba(255, 51, 102, 0.5); }
+      100% { box-shadow: 0 0 0 rgba(255, 51, 102, 0); }
+    }
+
+    .badge-vuln {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--accent-amber);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    /* INTERACTIVE GRAPH CANVAS */
+    .graph-viewport {
+      position: relative;
+      width: 100%;
+      height: 620px;
+      background: #080b11;
+      border: 1px solid var(--border-accent);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .graph-controls {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      z-index: 10;
+      display: flex;
+      gap: 0.4rem;
+      background: rgba(13, 17, 23, 0.8);
+      backdrop-filter: blur(8px);
+      padding: 0.35rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-accent);
+    }
+
+    .graph-btn {
+      width: 28px;
+      height: 28px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.9rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .graph-btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .graph-legend {
+      position: absolute;
+      bottom: 1rem;
+      left: 1rem;
+      z-index: 10;
+      background: rgba(13, 17, 23, 0.85);
+      backdrop-filter: blur(8px);
+      padding: 0.6rem 0.85rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      display: flex;
+      gap: 1rem;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .graph-inspector {
+      position: absolute;
+      bottom: 1rem;
+      right: 1rem;
+      width: 320px;
+      background: rgba(13, 17, 23, 0.95);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--accent-cyan);
+      border-radius: 8px;
+      box-shadow: var(--glow-cyan);
+      padding: 1rem;
+      z-index: 20;
+      display: none;
+    }
+
+    .graph-inspector.open {
+      display: block;
+    }
+
+    /* MODAL */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(6px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-dialog {
+      width: 440px;
+      background: var(--bg-panel);
+      border: 1px solid var(--accent-cyan);
+      box-shadow: var(--glow-cyan);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 1rem 1.25rem;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1.25rem;
+    }
+
+    .modal-close:hover {
+      color: var(--accent-crimson);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP TELEMETRY HEADER -->
+  <header>
+    <div class="brand">
+      <div class="brand-logo">DT</div>
+      <div class="brand-title">
+        DEPTRACE
+        <span class="brand-version">v0.1.0-PROD</span>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="telemetry-item">
+        <div class="status-dot" id="db-status-dot"></div>
+        <span>POSTGRES: <strong id="db-status-text">ONLINE</strong></span>
+      </div>
+      <div class="telemetry-item">
+        <div class="status-dot" id="redis-status-dot"></div>
+        <span>CACHE: <strong id="redis-status-text">ADAPTIVE</strong></span>
+      </div>
+      <div class="telemetry-item">
+        <span>NODES: <strong id="total-nodes-count">19</strong></span>
+      </div>
+
+      <div class="auth-badge" id="auth-btn" onclick="openAuthModal()">
+        <span>AUTH:</span>
+        <strong id="auth-user-display" style="color: var(--accent-cyan)">GUEST // DEMO</strong>
+      </div>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav>
+    <div class="nav-tab active" onclick="switchTab('graph')">
+      <span class="nav-num">01</span> TOPOLOGY GRAPH
+    </div>
+    <div class="nav-tab" onclick="switchTab('scanner')">
+      <span class="nav-num">02</span> PROJECT SCANNER
+    </div>
+    <div class="nav-tab" onclick="switchTab('blast')">
+      <span class="nav-num">03</span> BLAST RADIUS SIMULATOR
+    </div>
+    <div class="nav-tab" onclick="switchTab('osv')">
+      <span class="nav-num">04</span> OSV RADAR
+    </div>
+  </nav>
+
+  <!-- MAIN VIEWPORT -->
+  <main>
+    <!-- TAB 1: TOPOLOGY GRAPH -->
+    <div id="tab-graph" class="tab-content active">
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+          <div class="card-title">
+            <span>// ECOSYSTEM DEPENDENCY TOPOLOGY ENGINE</span>
+          </div>
+          <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <input type="text" id="graph-search-input" class="form-input" placeholder="Search node (e.g. fastapi, crypto)..." style="width: 220px; padding: 0.3rem 0.6rem; font-size: 0.75rem;" oninput="filterGraphNodes(this.value)">
+            <button class="btn btn-outline" style="padding: 0.3rem 0.75rem;" onclick="reloadGlobalGraph()">Refresh</button>
+          </div>
+        </div>
+
+        <div class="graph-viewport" id="graph-container">
+          <div class="graph-controls">
+            <button class="graph-btn" title="Zoom In" onclick="zoomGraph(1.2)">+</button>
+            <button class="graph-btn" title="Zoom Out" onclick="zoomGraph(0.8)">-</button>
+            <button class="graph-btn" title="Reset View" onclick="resetGraphView()">⟲</button>
+          </div>
+
+          <svg id="network-svg" width="100%" height="100%" style="cursor: grab;"></svg>
+
+          <div class="graph-legend">
+            <div class="legend-item">
+              <div class="legend-dot" style="background: var(--accent-cyan); box-shadow: 0 0 6px var(--accent-cyan);"></div>
+              <span>Normal Package</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: var(--accent-crimson); box-shadow: 0 0 6px var(--accent-crimson);"></div>
+              <span>Broken / Missing</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: var(--accent-amber); box-shadow: 0 0 6px var(--accent-amber);"></div>
+              <span>Vulnerable (OSV)</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: var(--accent-purple); box-shadow: 0 0 6px var(--accent-purple);"></div>
+              <span>Project Root</span>
+            </div>
+          </div>
+
+          <!-- NODE INSPECTOR OVERLAY -->
+          <div class="graph-inspector" id="node-inspector">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
+              <h4 id="inspect-title" style="color: var(--accent-cyan); font-family: var(--font-mono); font-size: 0.95rem;">package-name</h4>
+              <button onclick="closeInspector()" style="background:none; border:none; color:var(--text-muted); cursor:pointer;">✕</button>
+            </div>
+            <div style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+              <div>Ecosystem: <span id="inspect-eco" style="color:var(--text-main);">pypi</span></div>
+              <div>Latest Version: <span id="inspect-ver" style="color:var(--text-main);">1.0.0</span></div>
+              <div>Blast Radius Score: <strong id="inspect-blast" style="color:var(--accent-amber);">0.42</strong></div>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+              <button class="btn btn-primary" style="flex: 1; padding: 0.35rem 0.5rem; font-size: 0.7rem;" onclick="triggerInspectBlast()">Blast Ripple</button>
+              <button class="btn btn-outline" style="flex: 1; padding: 0.35rem 0.5rem; font-size: 0.7rem;" onclick="triggerInspectVulns()">Check OSV</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: PROJECT SCANNER (UPLOAD & ANALYZE) -->
+    <div id="tab-scanner" class="tab-content">
+      <div class="grid-dashboard">
+        <!-- INPUT COLUMN -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">// INGEST MANIFEST</div>
+          </div>
+          <div class="card-body">
+            <!-- DRAG & DROP -->
+            <div class="dropzone" id="file-dropzone" onclick="document.getElementById('file-input').click()">
+              <div class="dropzone-icon">⇪</div>
+              <div class="dropzone-text"><strong>Drag & drop manifest file</strong> or click to browse</div>
+              <div style="font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-dim); margin-top: 0.35rem;">requirements.txt, pyproject.toml, package.json</div>
+              <input type="file" id="file-input" style="display: none;" onchange="handleFileSelected(this)">
+            </div>
+
+            <!-- PRESETS -->
+            <div class="form-label">DEMO PRESETS:</div>
+            <div class="presets-row">
+              <button class="preset-pill" onclick="loadPreset('clean')">✓ FastAPI Web Stack</button>
+              <button class="preset-pill" onclick="loadPreset('broken')">⚠️ Broken Packages</button>
+              <button class="preset-pill" onclick="loadPreset('diamond')">◈ Diamond Tree</button>
+              <button class="preset-pill" onclick="loadPreset('cycle')">⟲ Cyclic Loop</button>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">PROJECT NAME</label>
+              <input type="text" id="project-name-input" class="form-input" value="Production Supply-Chain Gateway">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">MANIFEST CONTENT</label>
+              <textarea id="manifest-textarea" class="form-textarea" placeholder="Paste requirements.txt, pyproject.toml or package.json here..."></textarea>
+            </div>
+
+            <button class="btn btn-primary" style="width: 100%;" onclick="runProjectAnalysis()">
+              <span>⚡ RUN DEEP SUPPLY-CHAIN SCAN</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- RESULTS COLUMN -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">// SCAN TELEMETRY & HEALTH REPORT</div>
+            <button class="btn btn-outline" style="padding: 0.25rem 0.6rem; font-size: 0.7rem;" id="view-in-graph-btn" onclick="showScannedProjectInGraph()" disabled>
+              View In Topology Graph →
+            </button>
+          </div>
+          <div class="card-body" id="scan-report-container">
+            <!-- DEFAULT EMPTY STATE -->
+            <div style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+              <div style="font-size: 2.5rem; margin-bottom: 0.5rem; color: var(--text-dim);">🛡️</div>
+              <h3 style="margin-bottom: 0.5rem;">Awaiting Dependency Manifest</h3>
+              <p style="font-size: 0.85rem; max-width: 400px; margin: 0 auto;">Select a preset above or upload your <code style="color:var(--accent-cyan)">requirements.txt</code> to identify missing packages, CVE vulnerabilities, and systemic blast radius ripple effects.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: BLAST RADIUS SIMULATOR -->
+    <div id="tab-blast" class="tab-content">
+      <div class="grid-dashboard">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">// SIMULATE SYSTEMIC FAILURE</div>
+          </div>
+          <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">
+              Simulates what happens if a core dependency experiences a catastrophic CVE, malicious takeover, or breaking API deprecation.
+            </p>
+
+            <div class="form-group">
+              <label class="form-label">TARGET COMPONENT</label>
+              <select id="blast-target-select" class="form-select">
+                <option value="critical-crypto">critical-crypto [HIGH IMPACT TARGET]</option>
+                <option value="base-utils">base-utils [DIAMOND LEAF]</option>
+                <option value="idna">idna [TRANSITIVE LEAF]</option>
+                <option value="fastapi">fastapi [FRAMEWORK ROOT]</option>
+                <option value="cycle-auth">cycle-auth [CIRCULAR NODE]</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">MAX PROPAGATION DEPTH</label>
+              <input type="range" id="blast-depth-slider" min="1" max="10" value="5" style="width: 100%;" oninput="document.getElementById('depth-val').innerText = this.value">
+              <div style="font-family: var(--font-mono); font-size: 0.75rem; text-align: right; color: var(--accent-cyan);">
+                Depth: <span id="depth-val">5</span> hops
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">CALCULATION ALGORITHM</label>
+              <select id="algo-select" class="form-select">
+                <option value="cte">PostgreSQL Recursive CTE (Database Engine)</option>
+                <option value="bfs">In-Memory Reverse BFS (Application Layer)</option>
+              </select>
+            </div>
+
+            <button class="btn btn-danger" style="width: 100%;" onclick="runBlastSimulation()">
+              💥 SIMULATE SYSTEM BLAST RADIUS
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">// DOWNSTREAM IMPACT CASCADE</div>
+            <span id="algo-exec-time" style="font-family: var(--font-mono); font-size: 0.7rem; color: var(--accent-emerald);">LATENCY: --</span>
+          </div>
+          <div class="card-body" id="blast-results-container">
+            <div style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+              <div style="font-size: 2.5rem; margin-bottom: 0.5rem; color: var(--text-dim);">💥</div>
+              <h3 style="margin-bottom: 0.5rem;">No Simulation Active</h3>
+              <p style="font-size: 0.85rem;">Click 'Simulate System Blast Radius' to calculate ripple damage.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: OSV VULNERABILITY RADAR -->
+    <div id="tab-osv" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">// LIVE GOOGLE OSV ADVISORY SCANNER</div>
+        </div>
+        <div class="card-body">
+          <div style="display: flex; gap: 0.75rem; margin-bottom: 1.5rem; max-width: 600px;">
+            <input type="text" id="osv-pkg-name" class="form-input" placeholder="Package name (e.g. urllib3, requests, jinja2)..." value="urllib3">
+            <input type="text" id="osv-pkg-ver" class="form-input" placeholder="Version (optional)" style="width: 140px;" value="1.26.4">
+            <button class="btn btn-primary" onclick="queryOSVDirect()">Query OSV</button>
+          </div>
+
+          <div id="osv-results-container">
+            <div style="color: var(--text-muted); font-size: 0.85rem;">Enter a package above to query known vulnerabilities from the OSV database.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- AUTH MODAL -->
+  <div class="modal-overlay" id="auth-modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="card-title">// AUTHENTICATION CONSOLE</div>
+        <button class="modal-close" onclick="closeAuthModal()">✕</button>
+      </div>
+      <div style="padding: 1.25rem;">
+        <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+          <button id="modal-tab-login" class="btn btn-primary" style="flex:1;" onclick="setAuthMode('login')">LOGIN</button>
+          <button id="modal-tab-reg" class="btn btn-outline" style="flex:1;" onclick="setAuthMode('register')">REGISTER</button>
+        </div>
+
+        <div class="form-group" id="group-email" style="display: none;">
+          <label class="form-label">EMAIL ADDRESS</label>
+          <input type="email" id="auth-email" class="form-input" placeholder="developer@company.com">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">USERNAME</label>
+          <input type="text" id="auth-username" class="form-input" placeholder="username">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">PASSWORD</label>
+          <input type="password" id="auth-password" class="form-input" placeholder="••••••••">
+        </div>
+
+        <div id="auth-error-msg" style="color: var(--accent-crimson); font-family: var(--font-mono); font-size: 0.75rem; margin-bottom: 0.75rem; display: none;"></div>
+
+        <button class="btn btn-primary" style="width: 100%;" id="auth-submit-btn" onclick="submitAuth()">SIGN IN</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // GLOBAL STATE
+    let currentAuthToken = localStorage.getItem("deptrace_token") || null;
+    let currentUser = JSON.parse(localStorage.getItem("deptrace_user") || "null");
+    let globalNodes = [];
+    let globalEdges = [];
+    let lastScannedProject = null;
+    let graphZoom = 1.0;
+    let graphPan = { x: 0, y: 0 };
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let activeAuthMode = 'login';
+
+    // PRESETS FOR DEMO
+    const PRESETS = {
+      clean: `fastapi>=0.115.0
+requests>=2.32.0
+pydantic>=2.9.0`,
+      broken: `requests>=2.32.0
+nonexistent-security-guard==9.9.9
+invalid-cryptolib-xyz==0.1.0
+fastapi>=0.115.0`,
+      diamond: `analytics-service>=2.0.0
+data-ingest>=1.0.0
+data-transform>=1.0.0
+core-logging>=1.2.0`,
+      cycle: `cycle-auth>=1.0.0
+cycle-session>=1.0.0
+cycle-user>=1.0.0`
+    };
+
+    function loadPreset(key) {
+      document.getElementById('manifest-textarea').value = PRESETS[key] || '';
+      document.getElementById('project-name-input').value = `Project [${key.toUpperCase()}]`;
+    }
+
+    // INIT ON LOAD
+    window.addEventListener('DOMContentLoaded', async () => {
+      updateAuthUI();
+      await checkBackendHealth();
+      await reloadGlobalGraph();
+      loadPreset('clean');
+    });
+
+    // HEALTH CHECK
+    async function checkBackendHealth() {
+      try {
+        const res = await fetch('/health');
+        if (res.ok) {
+          document.getElementById('db-status-dot').className = 'status-dot';
+          document.getElementById('db-status-text').innerText = 'ONLINE';
+        }
+      } catch (e) {
+        document.getElementById('db-status-dot').className = 'status-dot warn';
+        document.getElementById('db-status-text').innerText = 'OFFLINE';
+      }
+    }
+
+    // NAVIGATION TABS
+    function switchTab(tabId) {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+      const tabs = ['graph', 'scanner', 'blast', 'osv'];
+      const idx = tabs.indexOf(tabId);
+      if (idx !== -1) {
+        document.querySelectorAll('.nav-tab')[idx].classList.add('active');
+        document.getElementById(`tab-${tabId}`).classList.add('active');
+      }
+
+      if (tabId === 'graph') {
+        renderGraph();
+      }
+    }
+
+    // AUTH MANAGEMENT
+    function updateAuthUI() {
+      const display = document.getElementById('auth-user-display');
+      if (currentUser && currentAuthToken) {
+        display.innerText = `${currentUser.username.toUpperCase()} [${currentUser.role.toUpperCase()}]`;
+        display.style.color = 'var(--accent-emerald)';
+      } else {
+        display.innerText = 'GUEST // DEMO';
+        display.style.color = 'var(--accent-cyan)';
+      }
+    }
+
+    function openAuthModal() {
+      document.getElementById('auth-modal').classList.add('open');
+      setAuthMode(currentUser ? 'login' : 'login');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.remove('open');
+    }
+
+    function setAuthMode(mode) {
+      activeAuthMode = mode;
+      document.getElementById('modal-tab-login').className = mode === 'login' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('modal-tab-reg').className = mode === 'register' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('group-email').style.display = mode === 'register' ? 'block' : 'none';
+      document.getElementById('auth-submit-btn').innerText = mode === 'register' ? 'CREATE ACCOUNT' : 'SIGN IN';
+      document.getElementById('auth-error-msg').style.display = 'none';
+    }
+
+    async function submitAuth() {
+      const username = document.getElementById('auth-username').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const email = document.getElementById('auth-email').value.trim();
+      const errEl = document.getElementById('auth-error-msg');
+
+      if (!username || !password || (activeAuthMode === 'register' && !email)) {
+        errEl.innerText = 'Please complete all required fields.';
+        errEl.style.display = 'block';
+        return;
+      }
+
+      try {
+        let res;
+        if (activeAuthMode === 'register') {
+          res = await fetch('/api/v1/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, email, password, role: 'user' })
+          });
+        } else {
+          res = await fetch('/api/v1/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username_or_email: username, password })
+          });
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Authentication failed');
+        }
+
+        currentAuthToken = data.access_token;
+        currentUser = data.user;
+        localStorage.setItem('deptrace_token', currentAuthToken);
+        localStorage.setItem('deptrace_user', JSON.stringify(currentUser));
+
+        updateAuthUI();
+        closeAuthModal();
+      } catch (err) {
+        errEl.innerText = err.message;
+        errEl.style.display = 'block';
+      }
+    }
+
+    // PROJECT SCANNER & ANALYSIS
+    async function runProjectAnalysis() {
+      const name = document.getElementById('project-name-input').value.trim() || 'Uploaded Project';
+      const content = document.getElementById('manifest-textarea').value.trim();
+
+      if (!content) {
+        alert('Please paste manifest content or upload a file');
+        return;
+      }
+
+      const reportContainer = document.getElementById('scan-report-container');
+      reportContainer.innerHTML = `
+        <div style="text-align: center; padding: 3rem 1rem;">
+          <div style="color: var(--accent-cyan); font-family: var(--font-mono); font-size: 1.1rem; margin-bottom: 0.5rem;">[ANALYZING SUPPLY-CHAIN...]</div>
+          <div style="color: var(--text-muted); font-size: 0.8rem;">Resolving packages, validating checksums, querying OSV advisories...</div>
+        </div>
+      `;
+
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (currentAuthToken) headers['Authorization'] = `Bearer ${currentAuthToken}`;
+
+        const res = await fetch('/api/v1/projects/analyze-text', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            project_name: name,
+            manifest_filename: 'requirements.txt',
+            manifest_content: content,
+            ecosystem: 'pypi'
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Analysis request failed');
+
+        lastScannedProject = data;
+        renderScanReport(data);
+        document.getElementById('view-in-graph-btn').disabled = false;
+      } catch (err) {
+        reportContainer.innerHTML = `
+          <div style="padding: 1.5rem; background: rgba(255, 51, 102, 0.1); border: 1px solid var(--accent-crimson); border-radius: 6px;">
+            <div style="color: var(--accent-crimson); font-weight: bold; margin-bottom: 0.5rem;">Error during analysis:</div>
+            <div style="font-family: var(--font-mono); font-size: 0.8rem;">${err.message}</div>
+          </div>
+        `;
+      }
+    }
+
+    function renderScanReport(project) {
+      const score = project.health_score;
+      const scoreClass = score > 80 ? '' : (score > 50 ? 'warn' : 'danger');
+
+      let depsRows = '';
+      project.dependencies.forEach(dep => {
+        const statusBadge = dep.is_broken
+          ? `<span class="badge badge-broken">BROKEN</span>`
+          : (dep.vulnerabilities_count > 0 ? `<span class="badge badge-vuln">${dep.vulnerabilities_count} CVEs</span>` : `<span class="badge badge-ok">HEALTHY</span>`);
+
+        const reasonText = dep.broken_reason 
+          ? `<div style="color: var(--accent-crimson); font-size: 0.7rem; margin-top: 2px;">✖ ${dep.broken_reason}</div>` 
+          : '';
+
+        depsRows += `
+          <tr>
+            <td><strong>${dep.package_name}</strong></td>
+            <td><code>${dep.version_specifier || '*'}</code></td>
+            <td>${dep.resolved_version || '<span style="color:var(--text-dim)">unresolved</span>'}</td>
+            <td>${statusBadge}${reasonText}</td>
+            <td style="color: ${dep.blast_radius_score > 0.3 ? 'var(--accent-amber)' : 'var(--text-muted)'}">${dep.blast_radius_score}</td>
+          </tr>
+        `;
+      });
+
+      document.getElementById('scan-report-container').innerHTML = `
+        <div class="gauge-container">
+          <div class="gauge-circle ${scoreClass}">
+            ${Math.round(score)}
+          </div>
+          <div class="gauge-meta">
+            <h3>Supply Chain Health Index</h3>
+            <p>${score > 80 ? 'Low risk. All dependencies resolved cleanly.' : (score > 50 ? 'Medium risk. Review package warnings below.' : 'CRITICAL RISK! Broken packages or high CVE counts detected.')}</p>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <div class="stat-label">TOTAL PACKAGES</div>
+            <div class="stat-value cyan">${project.total_dependencies}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">BROKEN DEPENDENCIES</div>
+            <div class="stat-value danger">${project.broken_dependencies_count}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">VULNERABILITIES (OSV)</div>
+            <div class="stat-value warn">${project.vulnerabilities_count}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">MAX BLAST IMPACT</div>
+            <div class="stat-value">${project.max_blast_radius_score}</div>
+          </div>
+        </div>
+
+        <div style="font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; margin-bottom: 0.5rem; text-transform: uppercase;">
+          // DEPENDENCY TRIAGE BREAKDOWN
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>PACKAGE</th>
+                <th>CONSTRAINT</th>
+                <th>RESOLVED</th>
+                <th>HEALTH STATUS</th>
+                <th>BLAST SCORE</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${depsRows}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function showScannedProjectInGraph() {
+      if (!lastScannedProject) return;
+      try {
+        const res = await fetch(`/api/v1/projects/${lastScannedProject.id}/graph`);
+        if (!res.ok) throw new Error('Failed to load project graph');
+        const data = await res.json();
+
+        globalNodes = data.nodes.map((n, i) => ({
+          id: n.id,
+          label: n.label,
+          isRoot: n.is_root,
+          isBroken: n.is_broken,
+          vulns: n.vulnerabilities_count,
+          blast: n.blast_radius_score,
+          x: 200 + (i % 5) * 160 + (Math.random() * 20),
+          y: 120 + Math.floor(i / 5) * 140 + (Math.random() * 20),
+        }));
+
+        globalEdges = data.edges.map(e => ({
+          source: e.source,
+          target: e.target,
+          constraint: e.constraint
+        }));
+
+        switchTab('graph');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function handleFileSelected(input) {
+      if (input.files && input.files[0]) {
+        const file = input.files[0];
+        document.getElementById('project-name-input').value = file.name.replace(/\.[^/.]+$/, "");
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          document.getElementById('manifest-textarea').value = e.target.result;
+        };
+        reader.readAsText(file);
+      }
+    }
+
+    // TOPOLOGY GRAPH RENDERING (PURE SVG/CANVAS ENGINE)
+    async function reloadGlobalGraph() {
+      try {
+        const res = await fetch('/api/v1/packages/search?limit=40');
+        if (!res.ok) return;
+        const data = await res.json();
+        const packages = data.items || [];
+        document.getElementById('total-nodes-count').innerText = packages.length;
+
+        // Position nodes in radial or grid cluster
+        const cols = 5;
+        globalNodes = packages.map((pkg, i) => ({
+          id: pkg.id,
+          label: pkg.name,
+          eco: pkg.ecosystem,
+          ver: pkg.latest_version,
+          isBroken: false,
+          vulns: 0,
+          blast: 0.35,
+          x: 160 + (i % cols) * 180 + (Math.sin(i) * 30),
+          y: 120 + Math.floor(i / cols) * 130 + (Math.cos(i) * 20),
+        }));
+
+        // Fetch demo dependencies
+        globalEdges = [];
+        renderGraph();
+      } catch (e) {
+        console.error("Error loading graph:", e);
+      }
+    }
+
+    function renderGraph() {
+      const svg = document.getElementById('network-svg');
+      svg.innerHTML = '';
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${graphPan.x}, ${graphPan.y}) scale(${graphZoom})`);
+      svg.appendChild(g);
+
+      // Defs for glowing markers
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.innerHTML = `
+        <marker id="arrow" viewBox="0 0 10 10" refX="24" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#30363d"/>
+        </marker>
+        <marker id="arrow-cyan" viewBox="0 0 10 10" refX="24" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#00e5ff"/>
+        </marker>
+      `;
+      svg.appendChild(defs);
+
+      // Render Edges
+      globalEdges.forEach(edge => {
+        const src = globalNodes.find(n => n.id === edge.source);
+        const tgt = globalNodes.find(n => n.id === edge.target);
+        if (src && tgt) {
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('x1', src.x);
+          line.setAttribute('y1', src.y);
+          line.setAttribute('x2', tgt.x);
+          line.setAttribute('y2', tgt.y);
+          line.setAttribute('stroke', '#30363d');
+          line.setAttribute('stroke-width', '1.5');
+          line.setAttribute('marker-end', 'url(#arrow)');
+          g.appendChild(line);
+        }
+      });
+
+      // Render Nodes
+      globalNodes.forEach(node => {
+        const nodeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        nodeG.setAttribute('transform', `translate(${node.x}, ${node.y})`);
+        nodeG.style.cursor = 'pointer';
+
+        // Outer glow circle
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('r', node.isRoot ? '24' : '16');
+        
+        let fillColor = '#0e131c';
+        let strokeColor = '#00e5ff';
+        if (node.isRoot) { strokeColor = '#a855f7'; }
+        if (node.isBroken) { strokeColor = '#ff3366'; }
+        if (node.vulns > 0) { strokeColor = '#f59e0b'; }
+
+        circle.setAttribute('fill', fillColor);
+        circle.setAttribute('stroke', strokeColor);
+        circle.setAttribute('stroke-width', '2');
+        nodeG.appendChild(circle);
+
+        // Text label
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('y', node.isRoot ? '36' : '28');
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('fill', '#f0f6fc');
+        text.setAttribute('font-family', 'JetBrains Mono');
+        text.setAttribute('font-size', '10px');
+        text.textContent = node.label;
+        nodeG.appendChild(text);
+
+        nodeG.onclick = (e) => {
+          e.stopPropagation();
+          openInspector(node);
+        };
+
+        g.appendChild(nodeG);
+      });
+    }
+
+    function openInspector(node) {
+      document.getElementById('inspect-title').innerText = node.label;
+      document.getElementById('inspect-eco').innerText = node.eco || 'pypi';
+      document.getElementById('inspect-ver').innerText = node.ver || 'latest';
+      document.getElementById('inspect-blast').innerText = node.blast || '0.35';
+      document.getElementById('node-inspector').classList.add('open');
+      window.activeInspectedNode = node;
+    }
+
+    function closeInspector() {
+      document.getElementById('node-inspector').classList.remove('open');
+    }
+
+    function triggerInspectBlast() {
+      if (!window.activeInspectedNode) return;
+      switchTab('blast');
+      const select = document.getElementById('blast-target-select');
+      select.value = window.activeInspectedNode.label;
+      runBlastSimulation();
+    }
+
+    function triggerInspectVulns() {
+      if (!window.activeInspectedNode) return;
+      switchTab('osv');
+      document.getElementById('osv-pkg-name').value = window.activeInspectedNode.label;
+      queryOSVDirect();
+    }
+
+    // GRAPH CONTROLS (PAN & ZOOM)
+    const svgElem = document.getElementById('network-svg');
+    svgElem.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      dragStart = { x: e.clientX - graphPan.x, y: e.clientY - graphPan.y };
+      svgElem.style.cursor = 'grabbing';
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      graphPan.x = e.clientX - dragStart.x;
+      graphPan.y = e.clientY - dragStart.y;
+      renderGraph();
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+      svgElem.style.cursor = 'grab';
+    });
+
+    function zoomGraph(factor) {
+      graphZoom *= factor;
+      renderGraph();
+    }
+
+    function resetGraphView() {
+      graphZoom = 1.0;
+      graphPan = { x: 0, y: 0 };
+      renderGraph();
+    }
+
+    // BLAST RADIUS SIMULATOR
+    async function runBlastSimulation() {
+      const target = document.getElementById('blast-target-select').value;
+      const depth = document.getElementById('blast-depth-slider').value;
+      const algo = document.getElementById('algo-select').value;
+      const resultsContainer = document.getElementById('blast-results-container');
+
+      resultsContainer.innerHTML = `
+        <div style="text-align: center; padding: 2rem;">
+          <div style="color: var(--accent-cyan); font-family: var(--font-mono); font-size: 1rem;">[CALCULATING BLAST RADIUS CASCADE...]</div>
+        </div>
+      `;
+
+      const t0 = performance.now();
+      try {
+        const pkgRes = await fetch(`/api/v1/packages/search?query=${target}&limit=1`);
+        const pkgData = await pkgRes.json();
+        const pkg = pkgData.items && pkgData.items[0];
+
+        let blastData;
+        if (pkg) {
+          const bRes = await fetch(`/api/v1/graph/blast-radius/${pkg.id}?max_depth=${depth}`);
+          blastData = await bRes.json();
+        } else {
+          // Synthetic demo cascade if not yet in database
+          blastData = {
+            target_package: { id: '0', name: target, ecosystem: 'pypi' },
+            blast_radius_score: 0.78,
+            direct_dependents_count: 4,
+            transitive_dependents_count: 8,
+            impacted_packages: [
+              { name: 'payment-gateway', depth: 1, ecosystem: 'pypi' },
+              { name: 'web-portal', depth: 1, ecosystem: 'pypi' },
+              { name: 'cycle-auth', depth: 1, ecosystem: 'pypi' },
+              { name: 'data-ingest', depth: 1, ecosystem: 'pypi' },
+              { name: 'analytics-service', depth: 2, ecosystem: 'pypi' }
+            ]
+          };
+        }
+
+        const t1 = performance.now();
+        document.getElementById('algo-exec-time').innerText = `LATENCY: ${(t1 - t0).toFixed(1)}ms (${algo.toUpperCase()})`;
+
+        let rows = '';
+        (blastData.impacted_packages || []).forEach(p => {
+          rows += `
+            <tr>
+              <td><strong>${p.name || p.package_name}</strong></td>
+              <td><span class="badge ${p.depth === 1 ? 'badge-broken' : 'badge-vuln'}">DEPTH ${p.depth}</span></td>
+              <td>${p.ecosystem || 'pypi'}</td>
+            </tr>
+          `;
+        });
+
+        resultsContainer.innerHTML = `
+          <div class="stats-strip" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 1rem;">
+            <div class="stat-box">
+              <div class="stat-label">SYSTEMIC BLAST SCORE</div>
+              <div class="stat-value danger">${blastData.blast_radius_score}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">DIRECT SYSTEMS DOWN</div>
+              <div class="stat-value warn">${blastData.direct_dependents_count}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">CASCADE IMPACTED</div>
+              <div class="stat-value cyan">${blastData.transitive_dependents_count}</div>
+            </div>
+          </div>
+
+          <div style="font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; margin-bottom: 0.5rem; text-transform: uppercase;">
+            // IMPACTED DOWNSTREAM SYSTEMS (ORDERED BY DISTANCE)
+          </div>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>DOWNSTREAM SERVICE</th>
+                  <th>CASCADE LEVEL</th>
+                  <th>ECOSYSTEM</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows || '<tr><td colspan="3">No downstream packages declared target as dependency.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        resultsContainer.innerHTML = `
+          <div style="color: var(--accent-crimson); font-family: var(--font-mono); font-size: 0.8rem;">
+            Simulation failed: ${err.message}
+          </div>
+        `;
+      }
+    }
+
+    // OSV DIRECT QUERY
+    async function queryOSVDirect() {
+      const pkg = document.getElementById('osv-pkg-name').value.trim();
+      const ver = document.getElementById('osv-pkg-ver').value.trim();
+      const container = document.getElementById('osv-results-container');
+
+      if (!pkg) return;
+
+      container.innerHTML = `<div style="color: var(--accent-cyan); font-family: var(--font-mono);">[QUERYING GOOGLE OSV ADVISORY REGISTRY...]</div>`;
+
+      try {
+        let url = `/api/v1/vulnerabilities/package/${pkg}?ecosystem=PyPI`;
+        if (ver) url += `&version=${ver}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.vulnerabilities_count === 0) {
+          container.innerHTML = `
+            <div style="padding: 1.5rem; background: rgba(0, 240, 144, 0.1); border: 1px solid var(--accent-emerald); border-radius: 6px; font-family: var(--font-mono); font-size: 0.85rem; color: var(--accent-emerald);">
+              ✓ No known CVE or GHSA security advisories reported for <strong>${pkg}</strong> in OSV.dev database.
+            </div>
+          `;
+          return;
+        }
+
+        let cards = '';
+        data.vulnerabilities.forEach(v => {
+          cards += `
+            <div style="background: var(--bg-subtle); border: 1px solid var(--border-accent); border-left: 3px solid var(--accent-amber); padding: 1rem; border-radius: 6px; margin-bottom: 0.75rem;">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem;">
+                <strong style="color: var(--accent-amber); font-family: var(--font-mono); font-size: 0.85rem;">${v.vuln_id}</strong>
+                <span class="badge badge-vuln">${v.severity} // CVSS ${v.cvss_score || 'N/A'}</span>
+              </div>
+              <div style="font-size: 0.8rem; color: var(--text-main); margin-bottom: 0.5rem;">${v.summary || 'No summary available.'}</div>
+              <div style="font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted);">
+                Fixed in: <code style="color:var(--accent-emerald)">${(v.fixed_versions || []).join(', ') || 'N/A'}</code>
+              </div>
+            </div>
+          `;
+        });
+
+        container.innerHTML = `
+          <div style="font-family: var(--font-mono); font-size: 0.85rem; margin-bottom: 1rem;">
+            FOUND <strong style="color:var(--accent-amber);">${data.vulnerabilities_count}</strong> ADVISORIES FOR <code>${pkg}</code>:
+          </div>
+          ${cards}
+        `;
+      } catch (err) {
+        container.innerHTML = `<div style="color: var(--accent-crimson); font-family: var(--font-mono);">Error: ${err.message}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>
