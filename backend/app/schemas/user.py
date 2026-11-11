@@ -1,4 +1,4 @@
-"""User and Authentication schemas."""
+"""User and authentication schemas."""
 
 from datetime import datetime
 from uuid import UUID
@@ -7,16 +7,15 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserCreate(BaseModel):
-    """Schema for registering a new user."""
+    """Public self-registration payload; role assignment is server-controlled."""
 
     email: EmailStr
     username: str = Field(..., min_length=3, max_length=50)
     password: str = Field(..., min_length=6, max_length=128)
-    role: str = Field(default="user", pattern="^(user|admin|analyst)$")
 
 
 class UserLogin(BaseModel):
-    """Schema for user login credentials."""
+    """Login credentials."""
 
     username_or_email: str
     password: str
@@ -45,6 +44,6 @@ class TokenResponse(BaseModel):
 
 
 class RefreshTokenRequest(BaseModel):
-    """Request payload to exchange a refresh token for a new access token."""
+    """Request payload for exchanging a refresh token."""
 
     refresh_token: str
