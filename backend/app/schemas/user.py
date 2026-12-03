@@ -48,3 +48,25 @@ class RefreshTokenRequest(BaseModel):
     """Request payload to exchange a refresh token for a new access token."""
 
     refresh_token: str
+
+
+class UserRoleUpdate(BaseModel):
+    """Admin request to update a user's RBAC role."""
+
+    role: str = Field(..., pattern="^(user|analyst|admin)$")
+
+
+class UserStatusUpdate(BaseModel):
+    """Admin request to activate or deactivate a user account."""
+
+    is_active: bool
+
+
+class RolePermissionsResponse(BaseModel):
+    """Summary of the current caller's role and allowed permissions."""
+
+    authenticated: bool
+    username: str | None = None
+    role: str
+    permissions: list[str]
+    role_matrix: dict[str, list[str]]

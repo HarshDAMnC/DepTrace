@@ -9,11 +9,42 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db
-from app.schemas.package import PackageDetailResponse, PackageListResponse
+from app.schemas.package import (
+    PackageDetailResponse,
+    PackageListResponse,
+    PackageSuggestResponse,
+)
 from app.services.package_service import PackageService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/packages", tags=["packages"])
+
+
+@router.get("/suggest", response_model=PackageSuggestResponse)
+async def suggest_packages(
+    q: str = Query("", max_length=128, description="Partial package name query"),
+    ecosystem: str = Query("pypi", pattern="^(pypi|npm)$"),
+    limit: int = Query(12, ge=1, le=30),
+    db: AsyncSession = Depends(get_db),
+):
+    """Autocomplete package recommendations from local dependency graph and registry."""
+    service = PackageService(db)
+    return await service.suggest_packages(query=q, ecosystem=ecosystem, limit=limit)
+
+
+@router.get("/versions-lookup/{package_name}")
+async def lookup_package_versions(
+    package_name: str,
+    ecosystem: str = Query("pypi", pattern="^(pypi|npm)$"),
+    limit: int = Query(25, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch available versions for a package (local DB or live PyPI) for version autocomplete."""
+    service = PackageService(db)
+    versions = await service.get_package_version_suggestions(
+        package_name=package_name, ecosystem=ecosystem, limit=limit
+    )
+    return {"package_name": package_name, "ecosystem": ecosystem, "versions": versions}
 
 
 @router.get("/search", response_model=PackageListResponse)

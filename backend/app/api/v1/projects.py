@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, get_db, get_optional_user
+from app.core.dependencies import get_current_user, get_db
 from app.db.models.user import User
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.project import (
@@ -20,6 +20,19 @@ from app.services.project_service import ProjectService
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
+def _assert_project_access(project, current_user: User) -> None:
+    """Allow project owner, analysts, and admins to read project analysis."""
+    if (
+        project.owner_id
+        and project.owner_id != current_user.id
+        and current_user.role not in ("analyst", "admin")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to access this project",
+        )
+
+
 @router.post(
     "/analyze-text",
     response_model=ProjectDetailResponse,
@@ -29,22 +42,19 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 async def analyze_manifest_text(
     payload: AnalyzeTextRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User | None, Depends(get_optional_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> ProjectDetailResponse:
     """Analyze a project's dependency manifest provided directly as raw text.
 
-    Supports requirements.txt, pyproject.toml, and package.json formats.
-    Automatically checks for broken/missing packages, scans for vulnerabilities,
-    and computes blast radius scores.
+    Requires authentication (`user`, `analyst`, or `admin`).
     """
     service = ProjectService(db)
-    owner_id = current_user.id if current_user else None
     return await service.analyze_project(
         name=payload.project_name,
         filename=payload.manifest_filename,
         content=payload.manifest_content,
         ecosystem=payload.ecosystem,
-        owner_id=owner_id,
+        owner_id=current_user.id,
     )
 
 
@@ -59,7 +69,7 @@ async def upload_manifest_file(
     project_name: str = Form(default="Uploaded Project"),
     ecosystem: str = Form(default="pypi"),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_optional_user),
+    current_user: User = Depends(get_current_user),
 ) -> ProjectDetailResponse:
     """Upload a requirements.txt, pyproject.toml, or package.json file for analysis."""
     try:
@@ -72,13 +82,12 @@ async def upload_manifest_file(
         )
 
     service = ProjectService(db)
-    owner_id = current_user.id if current_user else None
     return await service.analyze_project(
         name=project_name,
         filename=file.filename or "requirements.txt",
         content=content,
         ecosystem=ecosystem,
-        owner_id=owner_id,
+        owner_id=current_user.id,
     )
 
 
@@ -89,13 +98,13 @@ async def upload_manifest_file(
 )
 async def list_projects(
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User | None, Depends(get_optional_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
     limit: int = 50,
     offset: int = 0,
 ) -> list[ProjectOut]:
-    """Retrieve all analyzed projects (filtered to user's projects if authenticated)."""
+    """List analyzed projects. Standard users see only their own; analysts/admins see all."""
     repo = ProjectRepository(db)
-    owner_id = current_user.id if current_user else None
+    owner_id = None if current_user.role in ("analyst", "admin") else current_user.id
     projects = await repo.list_projects(owner_id=owner_id, limit=limit, offset=offset)
     return [ProjectOut.model_validate(p) for p in projects]
 
@@ -108,6 +117,7 @@ async def list_projects(
 async def get_project_detail(
     project_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> ProjectDetailResponse:
     """Retrieve full analysis report including direct and broken dependencies."""
     repo = ProjectRepository(db)
@@ -117,6 +127,7 @@ async def get_project_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project with ID {project_id} not found",
         )
+    _assert_project_access(project, current_user)
     return ProjectDetailResponse.model_validate(project)
 
 
@@ -128,13 +139,19 @@ async def get_project_detail(
 async def get_project_graph(
     project_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> ProjectGraphResponse:
     """Return nodes and edges representing the project's dependency graph for frontend visualization."""
+    repo = ProjectRepository(db)
+    project = await repo.get_by_id(project_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID {project_id} not found",
+        )
+    _assert_project_access(project, current_user)
     service = ProjectService(db)
-    try:
-        return await service.get_project_graph(project_id)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    return await service.get_project_graph(project_id)
 
 
 @router.delete(

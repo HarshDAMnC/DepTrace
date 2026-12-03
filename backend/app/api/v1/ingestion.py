@@ -9,7 +9,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_db
+from app.core.dependencies import get_db, require_role
+from app.db.models.user import User
 from app.repositories.ingestion_repository import IngestionRepository
 from app.schemas.ingestion import (
     IngestionJobListResponse,
@@ -26,12 +27,9 @@ router = APIRouter(prefix="/ingestion", tags=["ingestion"])
 async def start_ingestion(
     request: IngestionRequest,
     db: AsyncSession = Depends(get_db),
+    _analyst: User = Depends(require_role("analyst")),
 ):
-    """Start package ingestion from a registry.
-
-    In Milestone 1, this runs synchronously within the request.
-    In Milestone 3, this will submit a job to Redis Streams for async processing.
-    """
+    """Start package ingestion from a registry (requires `analyst` or `admin` role)."""
     service = IngestionService(db)
 
     if request.ecosystem == "pypi":
@@ -48,8 +46,9 @@ async def start_ingestion(
 async def get_ingestion_job(
     job_id: UUID,
     db: AsyncSession = Depends(get_db),
+    _analyst: User = Depends(require_role("analyst")),
 ):
-    """Get ingestion job status."""
+    """Get ingestion job status (requires `analyst` or `admin` role)."""
     repo = IngestionRepository(db)
     job = await repo.get_job(job_id)
     if not job:
@@ -64,8 +63,9 @@ async def list_ingestion_jobs(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
+    _analyst: User = Depends(require_role("analyst")),
 ):
-    """List ingestion jobs with optional filters."""
+    """List ingestion jobs with optional filters (requires `analyst` or `admin` role)."""
     repo = IngestionRepository(db)
     offset = (page - 1) * page_size
     jobs, total = await repo.list_jobs(

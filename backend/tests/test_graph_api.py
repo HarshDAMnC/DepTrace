@@ -49,17 +49,61 @@ class TestGraphAPI:
         assert "app-pkg" in node_names
 
     @pytest.mark.asyncio
-    async def test_blast_radius_endpoint(self, client, sample_dependency_graph):
-        pkg_core = sample_dependency_graph["core"]
-        response = await client.get(f"/api/v1/graph/blast-radius/{pkg_core.id}")
+    async def test_topology_includes_nodes_and_edges(self, client, sample_dependency_graph):
+        response = await client.get("/api/v1/graph/topology?ecosystem=pypi")
         assert response.status_code == 200
         data = response.json()
-        assert data["package_id"] == str(pkg_core.id)
-        assert data["package_name"] == "core-pkg"
+        assert data["total_nodes"] == 3
+        assert data["total_edges"] == 2
+        assert len(data["edges"]) == 2
+
+    @pytest.mark.asyncio
+    async def test_blast_radius_endpoint_bfs_and_cte(self, client, sample_dependency_graph, analyst_headers):
+        pkg_core = sample_dependency_graph["core"]
+        for algo in ("bfs", "cte"):
+            response = await client.get(
+                f"/api/v1/graph/blast-radius/{pkg_core.id}?algorithm={algo}",
+                headers=analyst_headers,
+            )
+            assert response.status_code == 200
+            data = response.json()
+            assert data["package_id"] == str(pkg_core.id)
+            assert data["package_name"] == "core-pkg"
+            assert data["algorithm"] == algo
+            assert data["total_affected_packages"] == 2
+            assert data["direct_dependents_count"] == 1  # service-pkg
+            assert data["transitive_dependents_count"] == 1  # app-pkg
+            assert data["max_depth"] == 2
+
+    @pytest.mark.asyncio
+    async def test_blast_radius_rbac_enforced(self, client, sample_dependency_graph, user_headers):
+        pkg_core = sample_dependency_graph["core"]
+        unauth = await client.get(f"/api/v1/graph/blast-radius/{pkg_core.id}")
+        assert unauth.status_code == 401
+        forbidden = await client.get(f"/api/v1/graph/blast-radius/{pkg_core.id}", headers=user_headers)
+        assert forbidden.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_simulate_custom_blast_radius(self, client, analyst_headers):
+        response = await client.post(
+            "/api/v1/graph/simulate-custom",
+            headers=analyst_headers,
+            json={
+                "target_package": "custom-core",
+                "edges": [
+                    {"source": "svc-a", "target": "custom-core"},
+                    {"source": "svc-b", "target": "svc-a"},
+                ],
+                "include_ecosystem_graph": False,
+                "max_depth": 5,
+            },
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["package_name"] == "custom-core"
+        assert data["direct_dependents_count"] == 1
+        assert data["transitive_dependents_count"] == 1
         assert data["total_affected_packages"] == 2
-        assert data["direct_dependents_count"] == 1  # service-pkg
-        assert data["transitive_dependents_count"] == 1  # app-pkg
-        assert data["max_depth"] == 2
 
     @pytest.mark.asyncio
     async def test_path_endpoint_reachable(self, client, sample_dependency_graph):
@@ -93,9 +137,12 @@ class TestGraphAPI:
         assert data["cycle_count"] == 0
 
     @pytest.mark.asyncio
-    async def test_compare_traversal_endpoint(self, client, sample_dependency_graph):
+    async def test_compare_traversal_endpoint(self, client, sample_dependency_graph, analyst_headers):
         pkg_core = sample_dependency_graph["core"]
-        response = await client.get(f"/api/v1/graph/compare-traversal/{pkg_core.id}")
+        response = await client.get(
+            f"/api/v1/graph/compare-traversal/{pkg_core.id}",
+            headers=analyst_headers,
+        )
         assert response.status_code == 200
         data = response.json()
         assert data["package_id"] == str(pkg_core.id)

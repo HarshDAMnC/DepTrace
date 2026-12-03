@@ -20,7 +20,7 @@ class TestProjectsAPI:
         ):
             yield
 
-    async def test_analyze_manifest_text_clean(self, client: AsyncClient):
+    async def test_analyze_manifest_text_clean(self, client: AsyncClient, user_headers):
         mock_meta = PyPIPackageInfo(
             name="requests",
             summary="HTTP for Humans",
@@ -38,7 +38,10 @@ class TestProjectsAPI:
                 "manifest_content": "requests>=2.30.0",
                 "ecosystem": "pypi",
             }
-            resp = await client.post("/api/v1/projects/analyze-text", json=payload)
+            unauth = await client.post("/api/v1/projects/analyze-text", json=payload)
+            assert unauth.status_code == 401
+
+            resp = await client.post("/api/v1/projects/analyze-text", json=payload, headers=user_headers)
             assert resp.status_code == 201
             data = resp.json()
             assert data["name"] == "Test Clean Project"
@@ -49,7 +52,7 @@ class TestProjectsAPI:
             assert data["dependencies"][0]["package_name"] == "requests"
             assert not data["dependencies"][0]["is_broken"]
 
-    async def test_analyze_manifest_text_broken_package(self, client: AsyncClient):
+    async def test_analyze_manifest_text_broken_package(self, client: AsyncClient, user_headers):
         with patch("app.services.project_service.PyPIClient.fetch_package_metadata", new=AsyncMock(side_effect=Exception("Not Found"))):
             payload = {
                 "project_name": "Broken Project",
@@ -57,7 +60,7 @@ class TestProjectsAPI:
                 "manifest_content": "unknown-nonexistent-package==1.0.0",
                 "ecosystem": "pypi",
             }
-            resp = await client.post("/api/v1/projects/analyze-text", json=payload)
+            resp = await client.post("/api/v1/projects/analyze-text", json=payload, headers=user_headers)
             assert resp.status_code == 201
             data = resp.json()
             assert data["broken_dependencies_count"] == 1
@@ -65,37 +68,38 @@ class TestProjectsAPI:
             assert data["dependencies"][0]["is_broken"] is True
             assert "not found" in data["dependencies"][0]["broken_reason"].lower()
 
-    async def test_get_project_graph(self, client: AsyncClient):
-        mock_meta = PyPIPackageInfo(
-            name="urllib3",
-            summary="HTTP library",
-            description="urllib3 description",
-            homepage_url="https://urllib3.readthedocs.io",
-            repository_url="https://github.com/urllib3/urllib3",
-            latest_version="2.2.2",
-            versions={"2.2.2": {}},
-        )
+    async def test_get_project_graph_and_ownership_isolation(
+        self, client: AsyncClient, sample_dependency_graph, user_headers, other_user_headers, analyst_headers
+    ):
+        payload = {
+            "project_name": "Graph Test Project",
+            "manifest_filename": "requirements.txt",
+            "manifest_content": "app-pkg>=1.0.0",
+            "ecosystem": "pypi",
+        }
+        create_resp = await client.post("/api/v1/projects/analyze-text", json=payload, headers=user_headers)
+        assert create_resp.status_code == 201
+        project_id = create_resp.json()["id"]
 
-        with patch("app.services.project_service.PyPIClient.fetch_package_metadata", new=AsyncMock(return_value=mock_meta)):
-            payload = {
-                "project_name": "Graph Test Project",
-                "manifest_filename": "requirements.txt",
-                "manifest_content": "urllib3>=2.0.0",
-                "ecosystem": "pypi",
-            }
-            create_resp = await client.post("/api/v1/projects/analyze-text", json=payload)
-            project_id = create_resp.json()["id"]
+        # Owner can read project graph (includes transitive edges app-pkg -> service-pkg -> core-pkg)
+        graph_resp = await client.get(f"/api/v1/projects/{project_id}/graph", headers=user_headers)
+        assert graph_resp.status_code == 200
+        graph_data = graph_resp.json()
+        assert len(graph_data["nodes"]) >= 4  # Root + app-pkg + service-pkg + core-pkg
+        assert any(n["is_root"] for n in graph_data["nodes"])
+        assert any(n["label"] == "core-pkg" for n in graph_data["nodes"])
 
-            graph_resp = await client.get(f"/api/v1/projects/{project_id}/graph")
-            assert graph_resp.status_code == 200
-            graph_data = graph_resp.json()
-            assert "nodes" in graph_data
-            assert "edges" in graph_data
-            assert len(graph_data["nodes"]) >= 2  # Root + urllib3
-            assert any(n["is_root"] for n in graph_data["nodes"])
-            assert any(n["label"] == "urllib3" for n in graph_data["nodes"])
+        # Another standard user cannot read or delete owner's project
+        forbidden_read = await client.get(f"/api/v1/projects/{project_id}", headers=other_user_headers)
+        assert forbidden_read.status_code == 403
+        forbidden_del = await client.delete(f"/api/v1/projects/{project_id}", headers=other_user_headers)
+        assert forbidden_del.status_code == 403
 
-    async def test_upload_file_endpoint(self, client: AsyncClient):
+        # Analyst can audit another user's project
+        analyst_read = await client.get(f"/api/v1/projects/{project_id}", headers=analyst_headers)
+        assert analyst_read.status_code == 200
+
+    async def test_upload_file_endpoint(self, client: AsyncClient, user_headers):
         mock_meta = PyPIPackageInfo(
             name="click",
             summary="CLI tool",
@@ -110,7 +114,7 @@ class TestProjectsAPI:
             files = {"file": ("requirements.txt", b"click>=8.0.0\n", "text/plain")}
             data = {"project_name": "Uploaded Project", "ecosystem": "pypi"}
 
-            resp = await client.post("/api/v1/projects/upload", data=data, files=files)
+            resp = await client.post("/api/v1/projects/upload", data=data, files=files, headers=user_headers)
             assert resp.status_code == 201
             res_data = resp.json()
             assert res_data["name"] == "Uploaded Project"

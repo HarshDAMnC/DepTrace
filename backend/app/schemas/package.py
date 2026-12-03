@@ -72,3 +72,22 @@ class PackageListResponse(BaseModel):
     page: int = 1
     page_size: int = 20
     total_pages: int = 0
+
+
+class PackageSuggestion(BaseModel):
+    """Autocomplete suggestion item for OSV radar and blast simulator."""
+
+    name: str
+    ecosystem: str
+    latest_version: str | None = None
+    in_graph: bool = False
+    package_id: str | None = None
+    description: str | None = None
+
+
+class PackageSuggestResponse(BaseModel):
+    """List of ranked package suggestions."""
+
+    query: str
+    ecosystem: str
+    suggestions: list[PackageSuggestion] = []

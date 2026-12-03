@@ -1,6 +1,9 @@
 """Vulnerability query and scanning API endpoints."""
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+
+from app.core.dependencies import require_role
+from app.db.models.user import User
 from app.integrations.osv_client import OSVClient
 from app.schemas.vulnerability import PackageScanRequest, PackageScanResponse, VulnerabilityOut
 
@@ -46,10 +49,13 @@ async def get_package_vulnerabilities(
 @router.post(
     "/scan",
     response_model=PackageScanResponse,
-    summary="Scan specific package and version for vulnerabilities",
+    summary="Scan specific package and version for vulnerabilities (analyst+)",
 )
-async def scan_package(payload: PackageScanRequest) -> PackageScanResponse:
-    """Scan a package and version against the OSV database."""
+async def scan_package(
+    payload: PackageScanRequest,
+    _analyst: User = Depends(require_role("analyst")),
+) -> PackageScanResponse:
+    """Scan a package and version against the OSV database (requires `analyst` or `admin`)."""
     client = OSVClient()
     vulns = await client.get_vulnerabilities_for_package(
         payload.package_name, payload.ecosystem, payload.version

@@ -14,9 +14,11 @@ from app.db.models.package import Package, PackageVersion
 from app.db.models.project import Project, ProjectDependency
 from app.graph.adjacency_list import DependencyGraph
 from app.graph.blast_radius import calculate_blast_radius
+from app.graph.traversal import bfs_traversal
 from app.ingestion.pypi_client import PyPIClient
 from app.integrations.osv_client import OSVClient
 from app.parsers.manifest_parser import parse_manifest
+from app.redis.client import cache_manager
 from app.repositories.graph_repository import GraphRepository
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.project import (
@@ -83,7 +85,7 @@ class ProjectService:
             impacted_count = 0
 
             # 1. Check local DB package knowledge
-            local_pkg = existing_pkgs.get(dep.name)
+            local_pkg = existing_pkgs.get(dep.name.lower())
             if local_pkg:
                 resolved_ver = local_pkg.latest_version
                 if local_pkg.id in in_memory_graph.nodes:
@@ -235,14 +237,19 @@ class ProjectService:
                 )
             )
 
-            # If dependency is known in local package graph, include 1 level of transitive dependencies!
+            # If dependency is known in local package graph, include transitive dependencies (up to 3 hops)
             local_pkg = name_to_pkg.get(dep.package_name.lower())
             if local_pkg and local_pkg.id in in_memory_graph.nodes:
-                for target_pkg_id in in_memory_graph.get_successors(local_pkg.id):
-                    t_data = in_memory_graph.get_node_data(target_pkg_id)
-                    t_name = t_data.get("name", str(target_pkg_id))
+                fwd = bfs_traversal(
+                    in_memory_graph, local_pkg.id, max_depth=3, reverse=False
+                )
+                sub = in_memory_graph.subgraph(set(fwd["visited_nodes"]))
+                for nid in fwd["visited_nodes"]:
+                    if nid == local_pkg.id:
+                        continue
+                    t_data = in_memory_graph.get_node_data(nid)
+                    t_name = t_data.get("name", str(nid))
                     t_node_id = f"pkg:{t_name}"
-
                     if t_node_id not in visited_node_ids:
                         visited_node_ids.add(t_node_id)
                         nodes.append(
@@ -253,18 +260,23 @@ class ProjectService:
                                 is_broken=False,
                                 vulnerabilities_count=0,
                                 blast_radius_score=0.1,
-                                depth=2,
-                                version="transitive",
+                                depth=1 + fwd["node_depths"].get(nid, 1),
+                                version=t_data.get("latest_version") or "transitive",
                             )
                         )
-
-                    edges.append(
-                        ProjectGraphEdge(
-                            source=dep_node_id,
-                            target=t_node_id,
-                            constraint="transitive",
+                for src_id, targets in sub.forward_adj.items():
+                    s_name = in_memory_graph.get_node_data(src_id).get("name", str(src_id))
+                    s_node_id = f"pkg:{s_name}"
+                    for tgt_id, edge in targets.items():
+                        t_name = in_memory_graph.get_node_data(tgt_id).get("name", str(tgt_id))
+                        t_node_id = f"pkg:{t_name}"
+                        edges.append(
+                            ProjectGraphEdge(
+                                source=s_node_id,
+                                target=t_node_id,
+                                constraint=edge.version_constraint or "transitive",
+                            )
                         )
-                    )
 
         return ProjectGraphResponse(
             project_id=project.id,

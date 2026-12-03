@@ -99,16 +99,80 @@ async def get_current_user(
     return user
 
 
+ROLE_HIERARCHY: dict[str, int] = {
+    "user": 1,
+    "analyst": 2,
+    "admin": 3,
+}
+
+ROLE_PERMISSIONS: dict[str, list[str]] = {
+    "guest": [
+        "graph:read_topology",
+        "packages:read",
+        "osv:lookup",
+    ],
+    "user": [
+        "graph:read_topology",
+        "packages:read",
+        "osv:lookup",
+        "projects:create",
+        "projects:read_own",
+        "projects:delete_own",
+    ],
+    "analyst": [
+        "graph:read_topology",
+        "packages:read",
+        "osv:lookup",
+        "osv:scan",
+        "projects:create",
+        "projects:read_all",
+        "projects:delete_own",
+        "graph:blast_radius",
+        "graph:simulate_custom",
+        "graph:compare_traversal",
+        "ingestion:run",
+        "ingestion:read_jobs",
+    ],
+    "admin": [
+        "graph:read_topology",
+        "packages:read",
+        "osv:lookup",
+        "osv:scan",
+        "projects:create",
+        "projects:read_all",
+        "projects:delete_any",
+        "graph:blast_radius",
+        "graph:simulate_custom",
+        "graph:compare_traversal",
+        "ingestion:run",
+        "ingestion:read_jobs",
+        "users:manage",
+        "cache:manage",
+    ],
+}
+
+
+def get_permissions_for_role(role: str) -> list[str]:
+    """Return the capability list assigned to a given role."""
+    return ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS["guest"])
+
+
 def require_role(required_role: str) -> Callable:
-    """Dependency factory checking that the current user has the required role or is admin."""
+    """Dependency factory checking that the current user meets the minimum required role."""
+
+    required_level = ROLE_HIERARCHY.get(required_role, 99)
 
     async def role_checker(
         current_user: Annotated[User, Depends(get_current_user)],
     ) -> User:
-        if current_user.role != required_role and current_user.role != "admin":
+        user_level = ROLE_HIERARCHY.get(current_user.role, 0)
+        if user_level < required_level:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Operation requires '{required_role}' privileges",
+                detail=(
+                    f"Operation requires '{required_role}' role or higher "
+                    f"(current role: '{current_user.role}')"
+                ),
             )
         return current_user
 

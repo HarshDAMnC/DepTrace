@@ -18,6 +18,10 @@ class GraphNode(BaseModel):
     depth: int = 0
     is_root: bool = False
     is_vulnerable: bool = False
+    is_cyclic: bool = False
+    in_degree: int = 0
+    out_degree: int = 0
+    blast_radius_score: float = 0.0
 
 
 class GraphEdge(BaseModel):
@@ -50,10 +54,30 @@ class BlastRadiusResponse(BaseModel):
     transitive_dependents_count: int
     max_depth: int
     blast_radius_score: float = 0.0
+    algorithm: str = "bfs"
+    execution_time_ms: float = 0.0
     impact_by_depth: dict[int, list[dict[str, Any]]] = {}
     affected_packages: list[dict[str, Any]] = []
     impacted_packages: list[dict[str, Any]] = []
     paths_to_root: dict[str, list[str]] = {}
+
+
+class CustomEdgeInput(BaseModel):
+    """Custom directed dependency edge: source (dependent) -> target (dependency)."""
+
+    source: str = Field(..., min_length=1, max_length=128)
+    target: str = Field(..., min_length=1, max_length=128)
+    version_constraint: str | None = None
+
+
+class CustomBlastRadiusRequest(BaseModel):
+    """Payload to simulate blast radius on an arbitrary/custom dependency graph."""
+
+    target_package: str = Field(..., min_length=1, max_length=128)
+    edges: list[CustomEdgeInput] = Field(default_factory=list)
+    max_depth: int = Field(default=10, ge=1, le=20)
+    include_ecosystem_graph: bool = True
+    ecosystem: str = Field(default="pypi", pattern="^(pypi|npm)$")
 
 
 class PathResponse(BaseModel):

@@ -131,3 +131,16 @@ class TestPackageVersions:
         data = response.json()
         assert data["page"] == 1
         assert data["page_size"] == 2
+
+    @pytest.mark.asyncio
+    async def test_suggest_packages(self, client, sample_package):
+        """Test autocomplete suggestions return DB packages and popular recommendations."""
+        response = await client.get("/api/v1/packages/suggest?q=fas&ecosystem=pypi")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["query"] == "fas"
+        assert any(s["name"] == "fastapi" and s["in_graph"] is True for s in data["suggestions"])
+
+        popular_resp = await client.get("/api/v1/packages/suggest?q=jin&ecosystem=pypi")
+        assert popular_resp.status_code == 200
+        assert any(s["name"] == "jinja2" for s in popular_resp.json()["suggestions"])

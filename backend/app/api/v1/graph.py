@@ -8,9 +8,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_db
+from app.core.dependencies import get_db, require_role
+from app.db.models.user import User
 from app.schemas.graph import (
     BlastRadiusResponse,
+    CustomBlastRadiusRequest,
     CyclesResponse,
     GraphVisualizationResponse,
     PathResponse,
@@ -24,7 +26,11 @@ router = APIRouter(prefix="/graph", tags=["graph"])
 
 @router.get("/topology", response_model=GraphVisualizationResponse)
 async def get_ecosystem_topology(
-    ecosystem: str = Query("pypi", description="Package ecosystem: pypi or npm"),
+    ecosystem: str = Query(
+        "pypi",
+        pattern="^(pypi|npm|all)$",
+        description="Package ecosystem: pypi, npm, or all",
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     """Retrieve the complete ecosystem topology graph including all packages and dependency edges."""
@@ -83,11 +89,36 @@ async def get_dependents_graph(
 async def get_blast_radius(
     package_id: UUID,
     max_depth: int = Query(10, ge=1, le=20, description="Maximum impact search depth"),
+    algorithm: str = Query(
+        "bfs",
+        pattern="^(bfs|cte)$",
+        description="Traversal engine: bfs (in-memory) or cte (PostgreSQL Recursive CTE)",
+    ),
     db: AsyncSession = Depends(get_db),
+    _analyst: User = Depends(require_role("analyst")),
 ):
-    """Analyze the blast radius of a package if it becomes vulnerable, compromised, or removed."""
+    """Analyze the blast radius of a package if it becomes vulnerable, compromised, or removed (analyst+)."""
     service = GraphService(db)
-    return await service.get_blast_radius(package_id=package_id, max_depth=max_depth)
+    return await service.get_blast_radius(
+        package_id=package_id, max_depth=max_depth, algorithm=algorithm
+    )
+
+
+@router.post("/simulate-custom", response_model=BlastRadiusResponse)
+async def simulate_custom_blast_radius(
+    payload: CustomBlastRadiusRequest,
+    db: AsyncSession = Depends(get_db),
+    _analyst: User = Depends(require_role("analyst")),
+):
+    """Simulate blast radius dynamically for any custom target and dependency graph (analyst+)."""
+    service = GraphService(db)
+    return await service.simulate_custom_blast_radius(
+        target_package=payload.target_package,
+        custom_edges=payload.edges,
+        max_depth=payload.max_depth,
+        include_ecosystem_graph=payload.include_ecosystem_graph,
+        ecosystem=payload.ecosystem,
+    )
 
 
 @router.get("/path", response_model=PathResponse)
@@ -128,8 +159,9 @@ async def compare_traversal_performance(
     package_id: UUID,
     max_depth: int = Query(10, ge=1, le=15),
     db: AsyncSession = Depends(get_db),
+    _analyst: User = Depends(require_role("analyst")),
 ):
-    """Compare performance of Python in-memory BFS vs PostgreSQL Recursive CTE."""
+    """Compare performance of Python in-memory BFS vs PostgreSQL Recursive CTE (analyst+)."""
     service = GraphService(db)
     return await service.compare_traversal_engines(
         package_id=package_id, max_depth=max_depth

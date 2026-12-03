@@ -122,3 +122,46 @@ class TestAuthAPI:
         new_data = refresh_resp.json()
         assert "access_token" in new_data
         assert "refresh_token" in new_data
+
+    async def test_register_privilege_escalation_blocked(self, client: AsyncClient):
+        for role in ("admin", "analyst"):
+            resp = await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"{role}_evil@example.com",
+                    "username": f"{role}_evil",
+                    "password": "Password123!",
+                    "role": role,
+                },
+            )
+            assert resp.status_code == 403
+
+    async def test_permissions_and_admin_role_management(
+        self, client: AsyncClient, user_headers, analyst_headers, admin_headers
+    ):
+        guest_perms = await client.get("/api/v1/auth/permissions")
+        assert guest_perms.status_code == 200
+        assert guest_perms.json()["role"] == "guest"
+
+        user_perms = await client.get("/api/v1/auth/permissions", headers=user_headers)
+        assert user_perms.status_code == 200
+        assert user_perms.json()["role"] == "user"
+
+        # Non-admins cannot list users
+        for hdrs in (user_headers, analyst_headers):
+            forbidden = await client.get("/api/v1/auth/users", headers=hdrs)
+            assert forbidden.status_code == 403
+
+        # Admin can list users and promote user -> analyst
+        users_resp = await client.get("/api/v1/auth/users", headers=admin_headers)
+        assert users_resp.status_code == 200
+        users = users_resp.json()
+        target = next(u for u in users if u["username"] == "test_user")
+
+        promote_resp = await client.patch(
+            f"/api/v1/auth/users/{target['id']}/role",
+            headers=admin_headers,
+            json={"role": "analyst"},
+        )
+        assert promote_resp.status_code == 200
+        assert promote_resp.json()["role"] == "analyst"

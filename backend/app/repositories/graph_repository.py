@@ -57,9 +57,13 @@ class GraphRepository:
 
         for decl in declarations:
             if decl.source_version:
+                src_pkg_id = decl.source_version.package_id
+                tgt_pkg_id = decl.target_package_id
+                if ecosystem and (src_pkg_id not in graph.nodes or tgt_pkg_id not in graph.nodes):
+                    continue
                 graph.add_edge(
-                    source_id=decl.source_version.package_id,
-                    target_id=decl.target_package_id,
+                    source_id=src_pkg_id,
+                    target_id=tgt_pkg_id,
                     version_constraint=decl.version_constraint,
                     dependency_type=decl.dependency_type,
                 )

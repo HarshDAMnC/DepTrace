@@ -10,17 +10,16 @@ Creates:
 import asyncio
 import os
 import sys
-import uuid
 from datetime import datetime, timezone
 
 # Ensure backend root is on sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.db.database import get_session_factory, init_db, close_db
+from app.core.security import hash_password
+from app.db.database import close_db, get_session_factory, init_db
 from app.db.models.package import Package, PackageVersion
-from app.db.models.dependency import DependencyDeclaration
+from app.repositories.package_repository import PackageRepository
+from app.repositories.user_repository import UserRepository
 
 
 async def seed_data() -> None:
@@ -29,9 +28,9 @@ async def seed_data() -> None:
     factory = get_session_factory()
 
     async with factory() as db:
-        print("[*] Creating packages and versions...")
+        print("[*] Upserting packages and versions...")
+        repo = PackageRepository(db)
 
-        # Helper to create package & version
         packages: dict[str, Package] = {}
         versions: dict[str, PackageVersion] = {}
 
@@ -62,34 +61,28 @@ async def seed_data() -> None:
         ]
 
         now = datetime.now(timezone.utc)
+        created_pkgs = 0
 
         for name, eco, ver_str, desc in package_specs:
-            pkg = Package(
-                id=uuid.uuid4(),
+            pkg, pkg_created = await repo.upsert(
                 name=name,
                 ecosystem=eco,
                 description=desc,
                 homepage_url=f"https://github.com/demo/{name}",
                 repository_url=f"https://github.com/demo/{name}",
                 latest_version=ver_str,
-                created_at=now,
-                updated_at=now,
             )
-            db.add(pkg)
+            if pkg_created:
+                created_pkgs += 1
             packages[name] = pkg
-            await db.flush()
 
-            ver = PackageVersion(
-                id=uuid.uuid4(),
+            ver, _ = await repo.create_version_if_not_exists(
                 package_id=pkg.id,
                 version=ver_str,
                 release_date=now,
                 metadata_json={"summary": desc},
-                created_at=now,
             )
-            db.add(ver)
             versions[name] = ver
-            await db.flush()
 
         print("[*] Creating dependency declarations...")
 
@@ -121,24 +114,46 @@ async def seed_data() -> None:
             ("web-portal", "critical-crypto", ">=1.0.0"),
         ]
 
-        count = 0
+        created_decls = 0
         for src_name, tgt_name, constraint in dependency_declarations:
             src_ver = versions[src_name]
             tgt_pkg = packages[tgt_name]
 
-            decl = DependencyDeclaration(
-                id=uuid.uuid4(),
+            _, decl_created = await repo.create_dependency_declaration_if_not_exists(
                 source_version_id=src_ver.id,
                 target_package_id=tgt_pkg.id,
                 version_constraint=constraint,
                 dependency_type="requires_dist",
-                created_at=now,
             )
-            db.add(decl)
-            count += 1
+            if decl_created:
+                created_decls += 1
 
         await db.commit()
-        print(f"[SUCCESS] Seeding complete! Created {len(packages)} packages and {count} dependency declarations.")
+
+        # Idempotently seed demo RBAC accounts
+        user_repo = UserRepository(db)
+        demo_users = [
+            ("developer@deptrace.dev", "developer", "dev123", "user"),
+            ("analyst@deptrace.dev", "analyst", "analyst123", "analyst"),
+            ("admin@deptrace.dev", "admin", "admin123", "admin"),
+        ]
+        created_users = 0
+        for email, uname, pw, role in demo_users:
+            existing = await user_repo.get_by_username(uname)
+            if not existing:
+                await user_repo.create_user(
+                    email=email,
+                    username=uname,
+                    hashed_password=hash_password(pw),
+                    role=role,
+                )
+                created_users += 1
+        await db.commit()
+
+        print(
+            f"[SUCCESS] Seeding complete! Total packages: {len(packages)} ({created_pkgs} new), "
+            f"new dependency declarations: {created_decls}, new demo users: {created_users}."
+        )
         print("\nDemonstration Nodes to Explore:")
         print(f"  - Blast Radius Target: 'critical-crypto' (ID: {packages['critical-crypto'].id})")
         print(f"  - Deep Tree Root:      'web-portal'      (ID: {packages['web-portal'].id})")

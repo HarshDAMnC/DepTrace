@@ -35,11 +35,19 @@ class TestVulnerabilitiesAPI:
             assert data["vulnerabilities"][0]["vuln_id"] == "GHSA-test-1234"
             assert data["vulnerabilities"][0]["severity"] == "HIGH"
 
-    async def test_scan_package_post(self, client: AsyncClient):
+    async def test_scan_package_post(self, client: AsyncClient, user_headers, analyst_headers):
+        forbidden = await client.post(
+            "/api/v1/vulnerabilities/scan",
+            json={"package_name": "clean-pkg", "ecosystem": "pypi"},
+            headers=user_headers,
+        )
+        assert forbidden.status_code == 403
+
         with patch.object(OSVClient, "get_vulnerabilities_for_package", new=AsyncMock(return_value=[])):
             resp = await client.post(
                 "/api/v1/vulnerabilities/scan",
                 json={"package_name": "clean-pkg", "ecosystem": "pypi"},
+                headers=analyst_headers,
             )
             assert resp.status_code == 200
             data = resp.json()

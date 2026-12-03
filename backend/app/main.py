@@ -70,11 +70,13 @@ def create_app() -> FastAPI:
     # Health check
     @app.get("/health", tags=["health"])
     async def health_check():
+        cache_stats = await cache_manager.get_stats()
         return {
             "status": "healthy",
             "service": settings.APP_NAME,
             "version": "0.1.0",
             "cache_connected": cache_manager._is_connected,
+            "cache_stats": cache_stats,
         }
 
     # Root route serves the futuristic DepTrace platform dashboard

@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.dependencies import get_db
+from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.models.dependency import DependencyDeclaration
 from app.db.models.ingestion import IngestionJob
@@ -19,6 +20,7 @@ from app.db.models.user import User
 from app.db.models.project import Project, ProjectDependency
 from app.db.models.vulnerability import Vulnerability
 from app.main import create_app
+from app.redis.client import cache_manager
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///./test_deptrace.db"
 
@@ -83,12 +85,50 @@ async def client(test_engine):
                 raise
 
     app.dependency_overrides[get_db] = override_get_db
+    cache_manager._memory_cache.clear()
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
+    cache_manager._memory_cache.clear()
     app.dependency_overrides.clear()
+
+
+async def _create_role_headers(test_session: AsyncSession, username: str, role: str) -> dict[str, str]:
+    user = User(
+        id=uuid.uuid4(),
+        email=f"{username}@example.com",
+        username=username,
+        hashed_password=hash_password("TestPass123!"),
+        role=role,
+        is_active=True,
+    )
+    test_session.add(user)
+    await test_session.commit()
+    await test_session.refresh(user)
+    token = create_access_token({"sub": str(user.id), "username": user.username, "role": user.role})
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def user_headers(test_session):
+    return await _create_role_headers(test_session, "test_user", "user")
+
+
+@pytest_asyncio.fixture
+async def other_user_headers(test_session):
+    return await _create_role_headers(test_session, "other_user", "user")
+
+
+@pytest_asyncio.fixture
+async def analyst_headers(test_session):
+    return await _create_role_headers(test_session, "test_analyst", "analyst")
+
+
+@pytest_asyncio.fixture
+async def admin_headers(test_session):
+    return await _create_role_headers(test_session, "test_admin", "admin")
 
 
 # ---- Sample Data Fixtures ----

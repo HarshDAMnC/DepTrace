@@ -15,6 +15,7 @@ from app.ingestion.pypi_client import (
     PyPIClient,
     PyPIClientError,
 )
+from app.redis.client import cache_manager
 from app.repositories.ingestion_repository import IngestionRepository
 from app.repositories.package_repository import PackageRepository
 
@@ -137,6 +138,10 @@ class IngestionService:
                 result_summary=result_summary,
                 completed_at=datetime.now(timezone.utc),
             )
+
+            # Invalidate graph and suggestion caches so topology reflects new edges
+            await cache_manager.invalidate_prefix("graph:")
+            await cache_manager.invalidate_prefix("suggest:")
 
             logger.info(
                 "Ingestion completed for '%s': %d new versions, %d existing",

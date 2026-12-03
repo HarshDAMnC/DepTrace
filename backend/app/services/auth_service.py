@@ -25,7 +25,13 @@ class AuthService:
         self.user_repo = UserRepository(db)
 
     async def register(self, payload: UserCreate) -> TokenResponse:
-        """Register a new user, ensuring unique email and username."""
+        """Register a new user, ensuring unique email/username and safe default role."""
+        if payload.role != "user":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Public registration only permits the 'user' role. Contact an admin for role elevation.",
+            )
+
         existing_email = await self.user_repo.get_by_email(payload.email)
         if existing_email:
             raise HTTPException(

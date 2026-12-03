@@ -126,6 +126,31 @@ class CacheManager:
                 count += 1
         return count
 
+    async def get_stats(self) -> dict[str, Any]:
+        """Return live telemetry about the Redis or in-memory fallback cache."""
+        if self._is_connected and self._redis:
+            try:
+                dbsize = await self._redis.dbsize()
+                info = await self._redis.info("memory")
+                return {
+                    "connected": True,
+                    "backend": "redis",
+                    "key_count": dbsize,
+                    "used_memory_human": info.get("used_memory_human", "unknown"),
+                }
+            except Exception as exc:
+                logger.warning("Redis stats check failed: %s", exc)
+
+        async with self._lock:
+            now = time.time()
+            active_keys = sum(1 for _, (_, exp) in self._memory_cache.items() if exp >= now)
+        return {
+            "connected": False,
+            "backend": "in-memory-fallback",
+            "key_count": active_keys,
+            "used_memory_human": "in-process",
+        }
+
 
 # Global cache instance
 cache_manager = CacheManager()
