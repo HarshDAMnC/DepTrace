@@ -34,6 +34,7 @@ def parse_package_json(content: str) -> list[ParsedRequirementItem]:
                     specifier=str(ver),
                     is_dev=True,
                     raw_line=f"{name}@{ver}",
+                    dependency_type="dev",
                 )
             )
 

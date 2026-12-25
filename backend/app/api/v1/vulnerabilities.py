@@ -1,8 +1,8 @@
 """Vulnerability query and scanning API endpoints."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.core.dependencies import require_role
+from app.core.dependencies import require_permission
 from app.db.models.user import User
 from app.integrations.osv_client import OSVClient
 from app.schemas.vulnerability import PackageScanRequest, PackageScanResponse, VulnerabilityOut
@@ -13,16 +13,22 @@ router = APIRouter(prefix="/vulnerabilities", tags=["vulnerabilities"])
 @router.get(
     "/package/{package_name}",
     response_model=PackageScanResponse,
-    summary="Query known vulnerabilities for package",
+    summary="Query known vulnerabilities for package and optional exact version",
 )
 async def get_package_vulnerabilities(
     package_name: str,
     ecosystem: str = Query(default="PyPI", description="Package ecosystem: PyPI or npm"),
     version: str | None = Query(default=None, description="Optional specific version string"),
 ) -> PackageScanResponse:
-    """Query Google OSV for security advisories affecting a package."""
+    """Query Google OSV for security advisories affecting a package version."""
     client = OSVClient()
-    vulns = await client.get_vulnerabilities_for_package(package_name, ecosystem, version)
+    res = await client.query_package_detailed(package_name, ecosystem, version)
+    if not res.scan_complete:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"OSV vulnerability service unavailable: {res.error or 'query failed'}",
+        )
+    vulns = res.vulnerabilities
     return PackageScanResponse(
         package_name=package_name,
         ecosystem=ecosystem,
@@ -49,17 +55,23 @@ async def get_package_vulnerabilities(
 @router.post(
     "/scan",
     response_model=PackageScanResponse,
-    summary="Scan specific package and version for vulnerabilities (analyst+)",
+    summary="Scan specific package and version for vulnerabilities",
 )
 async def scan_package(
     payload: PackageScanRequest,
-    _analyst: User = Depends(require_role("analyst")),
+    _analyst: User = Depends(require_permission("vulnerability:scan")),
 ) -> PackageScanResponse:
-    """Scan a package and version against the OSV database (requires `analyst` or `admin`)."""
+    """Scan a package and version against the OSV database (requires `vulnerability:scan`)."""
     client = OSVClient()
-    vulns = await client.get_vulnerabilities_for_package(
+    res = await client.query_package_detailed(
         payload.package_name, payload.ecosystem, payload.version
     )
+    if not res.scan_complete:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"OSV vulnerability service unavailable: {res.error or 'query failed'}",
+        )
+    vulns = res.vulnerabilities
     return PackageScanResponse(
         package_name=payload.package_name,
         ecosystem=payload.ecosystem,

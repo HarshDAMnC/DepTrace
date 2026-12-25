@@ -3,695 +3,591 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DepTrace // Software Supply-Chain Blast Radius Analyzer</title>
+  <title>DepTrace — Dependency Intelligence &amp; Supply-Chain Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-base: #06080d;
-      --bg-panel: #0d1117;
-      --bg-subtle: #161b22;
-      --bg-card: #0e131c;
-      --border-subtle: #21262d;
-      --border-accent: #30363d;
-      --text-main: #f0f6fc;
-      --text-muted: #8b949e;
-      --text-dim: #484f58;
-      --accent-cyan: #00e5ff;
-      --accent-emerald: #00f090;
+      --bg-base: #090d14;
+      --bg-panel: #101622;
+      --bg-subtle: #161e2e;
+      --border-subtle: #232d42;
+      --border-accent: #32405c;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent-cyan: #22d3ee;
+      --accent-emerald: #10b981;
       --accent-amber: #f59e0b;
-      --accent-crimson: #ff3366;
+      --accent-crimson: #ef4444;
       --accent-purple: #a855f7;
-      --glow-cyan: 0 0 20px rgba(0, 229, 255, 0.25);
-      --glow-crimson: 0 0 20px rgba(255, 51, 102, 0.3);
-      --glow-emerald: 0 0 20px rgba(0, 240, 144, 0.25);
-      --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
     body {
-      background-color: var(--bg-base);
+      background: var(--bg-base);
       color: var(--text-main);
-      font-family: var(--font-display);
+      font-family: var(--font-sans);
       line-height: 1.5;
-      overflow-x: hidden;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
     }
 
-    body::before {
-      content: "";
-      position: fixed;
-      top: 0; left: 0; width: 100vw; height: 100vh;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(0, 229, 255, 0.04) 0%, transparent 40%),
-        radial-gradient(circle at 85% 85%, rgba(255, 51, 102, 0.03) 0%, transparent 40%),
-        linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
-      pointer-events: none;
-      z-index: 1;
-    }
-
     header {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: rgba(13, 17, 23, 0.9);
-      backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(16, 22, 34, 0.94);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.75rem 1.5rem;
-      flex-wrap: wrap;
-      gap: 0.75rem;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.75rem 1.5rem; flex-wrap: wrap; gap: 0.75rem;
     }
-
     .brand { display: flex; align-items: center; gap: 0.75rem; }
     .brand-logo {
-      width: 28px; height: 28px;
-      border: 2px solid var(--accent-cyan);
-      box-shadow: var(--glow-cyan);
+      width: 30px; height: 30px; border-radius: 6px;
+      background: rgba(34, 211, 238, 0.12); border: 1px solid var(--accent-cyan);
       display: flex; align-items: center; justify-content: center;
-      font-weight: 800; font-family: var(--font-mono);
-      color: var(--accent-cyan); font-size: 0.85rem;
+      font-family: var(--font-mono); font-weight: 700; color: var(--accent-cyan); font-size: 0.85rem;
     }
-    .brand-title { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: baseline; gap: 0.5rem; }
+    .brand-title { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
     .brand-version {
-      font-family: var(--font-mono); font-size: 0.7rem; color: var(--accent-cyan);
-      padding: 1px 6px; background: rgba(0, 229, 255, 0.1);
-      border: 1px solid rgba(0, 229, 255, 0.25); border-radius: 4px;
+      font-family: var(--font-mono); font-size: 0.68rem; color: var(--accent-cyan);
+      padding: 2px 6px; border-radius: 4px; background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.25);
     }
 
-    .telemetry-strip { display: flex; align-items: center; gap: 1.1rem; font-family: var(--font-mono); font-size: 0.74rem; flex-wrap: wrap; }
+    .telemetry-strip { display: flex; align-items: center; gap: 1rem; font-family: var(--font-mono); font-size: 0.74rem; flex-wrap: wrap; }
     .telemetry-item { display: flex; align-items: center; gap: 0.4rem; color: var(--text-muted); }
-    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-emerald); box-shadow: 0 0 8px var(--accent-emerald); }
-    .status-dot.warn { background: var(--accent-amber); box-shadow: 0 0 8px var(--accent-amber); }
-    .status-dot.danger { background: var(--accent-crimson); box-shadow: 0 0 8px var(--accent-crimson); }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-emerald); }
+    .status-dot.warn { background: var(--accent-amber); }
+    .status-dot.danger { background: var(--accent-crimson); }
 
     .auth-badge {
       display: flex; align-items: center; gap: 0.5rem;
       background: var(--bg-subtle); border: 1px solid var(--border-accent);
       padding: 0.35rem 0.75rem; border-radius: 6px; cursor: pointer;
-      font-family: var(--font-mono); font-size: 0.75rem; transition: all 0.2s ease;
+      font-family: var(--font-mono); font-size: 0.74rem;
     }
-    .auth-badge:hover { border-color: var(--accent-cyan); box-shadow: var(--glow-cyan); }
+    .auth-badge:hover { border-color: var(--accent-cyan); }
 
     nav {
       background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle);
-      display: flex; gap: 0.25rem; padding: 0 1.5rem; overflow-x: auto;
+      display: flex; gap: 0.2rem; padding: 0 1.5rem; overflow-x: auto;
     }
     .nav-tab {
-      padding: 0.75rem 1.1rem; font-family: var(--font-mono); font-size: 0.78rem;
+      padding: 0.75rem 1rem; font-family: var(--font-mono); font-size: 0.76rem;
       font-weight: 500; color: var(--text-muted); cursor: pointer;
-      border-bottom: 2px solid transparent; display: flex; align-items: center;
-      gap: 0.45rem; transition: all 0.2s ease; white-space: nowrap;
+      border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 0.45rem; white-space: nowrap;
     }
     .nav-tab:hover { color: var(--text-main); }
-    .nav-tab.active { color: var(--accent-cyan); border-bottom-color: var(--accent-cyan); background: rgba(0, 229, 255, 0.04); }
-    .nav-num { color: var(--text-dim); font-size: 0.7rem; }
+    .nav-tab.active { color: var(--accent-cyan); border-bottom-color: var(--accent-cyan); background: rgba(34, 211, 238, 0.05); }
 
-    .role-tag {
-      font-family: var(--font-mono); font-size: 0.62rem; font-weight: 700;
-      padding: 1px 5px; border-radius: 3px; text-transform: uppercase;
-    }
-    .role-tag.analyst { background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); border: 1px solid rgba(245, 158, 11, 0.35); }
-    .role-tag.admin { background: rgba(255, 51, 102, 0.15); color: var(--accent-crimson); border: 1px solid rgba(255, 51, 102, 0.35); }
-    .role-tag.user { background: rgba(0, 240, 144, 0.12); color: var(--accent-emerald); border: 1px solid rgba(0, 240, 144, 0.35); }
-
-    main { flex: 1; padding: 1.5rem; position: relative; z-index: 2; max-width: 1600px; margin: 0 auto; width: 100%; }
+    main { flex: 1; padding: 1.25rem 1.5rem; max-width: 1560px; margin: 0 auto; width: 100%; }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
 
-    .grid-dashboard { display: grid; grid-template-columns: 380px 1fr; gap: 1.5rem; }
-    @media (max-width: 1024px) { .grid-dashboard { grid-template-columns: 1fr; } }
+    .grid-2 { display: grid; grid-template-columns: 390px 1fr; gap: 1.25rem; }
+    .grid-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    @media (max-width: 1050px) { .grid-2, .grid-equal { grid-template-columns: 1fr; } }
 
-    .card { background: var(--bg-panel); border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+    .card { background: var(--bg-panel); border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; margin-bottom: 1.25rem; }
     .card-header {
-      padding: 0.85rem 1.25rem; background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);
+      padding: 0.8rem 1.15rem; background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem;
     }
-    .card-title { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem; }
-    .card-body { padding: 1.25rem; flex: 1; }
+    .card-title { font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; display: flex; align-items: center; gap: 0.5rem; }
+    .card-body { padding: 1.15rem; flex: 1; }
 
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
-      padding: 0.5rem 0.9rem; border-radius: 6px; font-family: var(--font-mono);
-      font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.2s ease;
-      border: 1px solid transparent; outline: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+      padding: 0.48rem 0.88rem; border-radius: 6px; font-family: var(--font-mono);
+      font-size: 0.76rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: all 0.15s;
     }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
-    .btn-primary { background: var(--accent-cyan); color: #000; }
-    .btn-primary:hover:not(:disabled) { box-shadow: var(--glow-cyan); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent-cyan); color: #06101a; }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
     .btn-outline { background: transparent; border-color: var(--border-accent); color: var(--text-main); }
     .btn-outline:hover:not(:disabled) { border-color: var(--accent-cyan); color: var(--accent-cyan); }
-    .btn-danger { background: rgba(255, 51, 102, 0.15); border-color: var(--accent-crimson); color: var(--accent-crimson); }
-    .btn-danger:hover:not(:disabled) { box-shadow: var(--glow-crimson); background: var(--accent-crimson); color: #fff; }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); border-color: var(--accent-crimson); color: var(--accent-crimson); }
+    .btn-danger:hover:not(:disabled) { background: var(--accent-crimson); color: #fff; }
     .btn-amber { background: rgba(245, 158, 11, 0.15); border-color: var(--accent-amber); color: var(--accent-amber); }
     .btn-amber:hover:not(:disabled) { background: var(--accent-amber); color: #000; }
 
-    .form-group { margin-bottom: 1rem; position: relative; }
-    .form-label { display: block; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.35rem; text-transform: uppercase; }
+    .form-group { margin-bottom: 0.9rem; position: relative; }
+    .form-label { display: block; font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.3rem; text-transform: uppercase; }
     .form-input, .form-textarea, .form-select {
       width: 100%; background: var(--bg-base); border: 1px solid var(--border-subtle);
-      border-radius: 6px; padding: 0.5rem 0.75rem; color: var(--text-main);
-      font-family: var(--font-mono); font-size: 0.8rem; outline: none; transition: border-color 0.2s;
+      border-radius: 6px; padding: 0.48rem 0.7rem; color: var(--text-main);
+      font-family: var(--font-mono); font-size: 0.78rem; outline: none;
     }
-    .form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--accent-cyan); box-shadow: 0 0 0 1px var(--accent-cyan); }
-    .form-textarea { resize: vertical; min-height: 130px; line-height: 1.4; }
+    .form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--accent-cyan); }
+    .form-textarea { resize: vertical; min-height: 120px; line-height: 1.4; }
 
     .dropzone {
-      border: 2px dashed var(--border-accent); border-radius: 8px; padding: 1.5rem 1rem;
-      text-align: center; cursor: pointer; background: rgba(22, 27, 34, 0.4);
-      transition: all 0.2s ease; margin-bottom: 1rem;
+      border: 2px dashed var(--border-accent); border-radius: 8px; padding: 1.15rem;
+      text-align: center; cursor: pointer; background: rgba(22, 30, 46, 0.4); margin-bottom: 0.9rem;
     }
-    .dropzone:hover, .dropzone.dragover { border-color: var(--accent-cyan); background: rgba(0, 229, 255, 0.05); }
-    .dropzone-icon { font-size: 1.75rem; margin-bottom: 0.35rem; color: var(--accent-cyan); }
-    .dropzone-text { font-size: 0.82rem; color: var(--text-muted); }
+    .dropzone:hover { border-color: var(--accent-cyan); }
 
-    .presets-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+    .presets-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem; }
     .preset-pill {
-      font-family: var(--font-mono); font-size: 0.7rem; padding: 0.28rem 0.55rem;
+      font-family: var(--font-mono); font-size: 0.69rem; padding: 0.25rem 0.55rem;
       background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 4px;
-      color: var(--text-muted); cursor: pointer; transition: all 0.15s;
+      color: var(--text-muted); cursor: pointer;
     }
-    .preset-pill:hover { border-color: var(--accent-cyan); color: var(--text-main); background: rgba(0, 229, 255, 0.08); }
+    .preset-pill:hover { border-color: var(--accent-cyan); color: var(--text-main); }
 
-    .gauge-container {
-      display: flex; align-items: center; gap: 1.5rem; padding: 1rem;
-      background: var(--bg-subtle); border-radius: 8px; margin-bottom: 1.25rem; border: 1px solid var(--border-subtle);
-    }
-    .gauge-circle {
-      width: 78px; height: 78px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-      flex-direction: column; font-family: var(--font-mono); font-weight: 800; font-size: 1.45rem;
-      border: 4px solid var(--accent-emerald); color: var(--accent-emerald); box-shadow: var(--glow-emerald); background: var(--bg-panel);
-    }
-    .gauge-circle.warn { border-color: var(--accent-amber); color: var(--accent-amber); box-shadow: 0 0 15px rgba(245, 158, 11, 0.25); }
-    .gauge-circle.danger { border-color: var(--accent-crimson); color: var(--accent-crimson); box-shadow: var(--glow-crimson); }
-
-    .stats-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1.25rem; }
+    .stats-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+    @media (max-width: 768px) { .stats-strip { grid-template-columns: repeat(2, 1fr); } }
     .stat-box { background: var(--bg-subtle); border: 1px solid var(--border-subtle); padding: 0.75rem; border-radius: 6px; }
-    .stat-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .stat-value { font-family: var(--font-mono); font-size: 1.2rem; font-weight: 700; margin-top: 0.25rem; }
+    .stat-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; }
+    .stat-value { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 700; margin-top: 0.2rem; }
     .stat-value.danger { color: var(--accent-crimson); }
     .stat-value.warn { color: var(--accent-amber); }
     .stat-value.cyan { color: var(--accent-cyan); }
     .stat-value.emerald { color: var(--accent-emerald); }
 
+    .gauge-container {
+      display: flex; align-items: center; gap: 1.25rem; padding: 1rem;
+      background: var(--bg-subtle); border-radius: 8px; margin-bottom: 1rem; border: 1px solid var(--border-subtle);
+    }
+    .gauge-circle {
+      width: 74px; height: 74px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-weight: 800; font-size: 1.35rem; flex-shrink: 0;
+      border: 4px solid var(--accent-emerald); color: var(--accent-emerald); background: var(--bg-panel);
+    }
+    .gauge-circle.warn { border-color: var(--accent-amber); color: var(--accent-amber); }
+    .gauge-circle.danger { border-color: var(--accent-crimson); color: var(--accent-crimson); }
+
     .table-container { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 6px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left; }
-    th { background: var(--bg-subtle); padding: 0.6rem 0.85rem; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); }
-    td { padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 0.75rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left; }
+    th { background: var(--bg-subtle); padding: 0.55rem 0.75rem; font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); }
+    td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 0.73rem; vertical-align: top; }
     tr:last-child td { border-bottom: none; }
-    tr:hover td { background: rgba(255, 255, 255, 0.02); }
 
-    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-    .badge-ok { background: rgba(0, 240, 144, 0.1); color: var(--accent-emerald); border: 1px solid rgba(0, 240, 144, 0.3); }
-    .badge-broken { background: rgba(255, 51, 102, 0.15); color: var(--accent-crimson); border: 1px solid rgba(255, 51, 102, 0.4); }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.64rem; font-weight: 700; text-transform: uppercase; font-family: var(--font-mono); }
+    .badge-ok { background: rgba(16, 185, 129, 0.14); color: var(--accent-emerald); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-broken { background: rgba(239, 68, 68, 0.15); color: var(--accent-crimson); border: 1px solid rgba(239, 68, 68, 0.4); }
     .badge-vuln { background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); border: 1px solid rgba(245, 158, 11, 0.4); }
-    .badge-cyan { background: rgba(0, 229, 255, 0.12); color: var(--accent-cyan); border: 1px solid rgba(0, 229, 255, 0.35); }
+    .badge-cyan { background: rgba(34, 211, 238, 0.12); color: var(--accent-cyan); border: 1px solid rgba(34, 211, 238, 0.35); }
+    .badge-purple { background: rgba(168, 85, 247, 0.14); color: var(--accent-purple); border: 1px solid rgba(168, 85, 247, 0.35); }
 
-    /* GRAPH VIEWPORT */
+    .rbac-banner {
+      padding: 0.8rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-family: var(--font-mono); font-size: 0.76rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    .rbac-banner.locked { background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--accent-amber); }
+
     .graph-viewport {
-      position: relative; width: 100%; height: 640px;
-      background: radial-gradient(circle at 50% 50%, #0b111b 0%, #070a0f 100%);
-      border: 1px solid var(--border-accent); border-radius: 8px; overflow: hidden;
-      user-select: none;
+      position: relative; width: 100%; height: 600px;
+      background: radial-gradient(circle at 50% 50%, #0d1421 0%, #070b12 100%);
+      border: 1px solid var(--border-accent); border-radius: 8px; overflow: hidden; user-select: none;
     }
     .graph-controls {
-      position: absolute; top: 1rem; right: 1rem; z-index: 10; display: flex; gap: 0.4rem;
-      background: rgba(13, 17, 23, 0.88); backdrop-filter: blur(8px);
-      padding: 0.35rem; border-radius: 6px; border: 1px solid var(--border-accent);
+      position: absolute; top: 0.85rem; right: 0.85rem; z-index: 10; display: flex; gap: 0.35rem;
+      background: rgba(16, 22, 34, 0.9); padding: 0.35rem; border-radius: 6px; border: 1px solid var(--border-accent);
     }
     .graph-btn {
-      min-width: 28px; height: 28px; padding: 0 6px; background: var(--bg-subtle);
-      border: 1px solid var(--border-subtle); color: var(--text-main);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 0.8rem; font-family: var(--font-mono); border-radius: 4px; cursor: pointer; transition: all 0.15s;
+      min-width: 28px; height: 28px; padding: 0 6px; background: var(--bg-subtle); border: 1px solid var(--border-subtle);
+      color: var(--text-main); border-radius: 4px; cursor: pointer; font-family: var(--font-mono); font-size: 0.76rem;
     }
     .graph-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
-
     .graph-status-pill {
-      position: absolute; top: 1rem; left: 1rem; z-index: 10;
-      background: rgba(13, 17, 23, 0.88); backdrop-filter: blur(8px);
-      padding: 0.4rem 0.75rem; border-radius: 6px; border: 1px solid var(--border-accent);
-      font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted);
-      display: flex; align-items: center; gap: 0.65rem;
+      position: absolute; top: 0.85rem; left: 0.85rem; z-index: 10;
+      background: rgba(16, 22, 34, 0.9); padding: 0.38rem 0.7rem; border-radius: 6px;
+      border: 1px solid var(--border-accent); font-family: var(--font-mono); font-size: 0.71rem; color: var(--text-muted);
     }
-
     .graph-legend {
-      position: absolute; bottom: 1rem; left: 1rem; z-index: 10;
-      background: rgba(13, 17, 23, 0.88); backdrop-filter: blur(8px);
-      padding: 0.6rem 0.85rem; border-radius: 6px; border: 1px solid var(--border-subtle);
-      font-family: var(--font-mono); font-size: 0.7rem; display: flex; gap: 0.9rem; flex-wrap: wrap;
+      position: absolute; bottom: 0.85rem; left: 0.85rem; z-index: 10;
+      background: rgba(16, 22, 34, 0.9); padding: 0.55rem 0.8rem; border-radius: 6px;
+      border: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 0.69rem; display: flex; gap: 0.85rem; flex-wrap: wrap;
     }
-    .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+    .legend-item { display: flex; align-items: center; gap: 0.35rem; }
     .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
-
     .graph-inspector {
-      position: absolute; bottom: 1rem; right: 1rem; width: 330px;
-      background: rgba(13, 17, 23, 0.96); backdrop-filter: blur(12px);
-      border: 1px solid var(--accent-cyan); border-radius: 8px; box-shadow: var(--glow-cyan);
-      padding: 1rem; z-index: 20; display: none;
+      position: absolute; bottom: 0.85rem; right: 0.85rem; width: 330px;
+      background: rgba(16, 22, 34, 0.96); border: 1px solid var(--accent-cyan);
+      border-radius: 8px; padding: 0.9rem; z-index: 20; display: none;
     }
     .graph-inspector.open { display: block; }
-
     .edge-tooltip {
       position: absolute; pointer-events: none; z-index: 25; display: none;
-      background: rgba(13, 17, 23, 0.95); border: 1px solid var(--accent-cyan);
-      padding: 0.35rem 0.6rem; border-radius: 4px; font-family: var(--font-mono); font-size: 0.7rem;
-      color: var(--text-main); box-shadow: var(--glow-cyan);
+      background: rgba(16, 22, 34, 0.95); border: 1px solid var(--accent-cyan);
+      padding: 0.3rem 0.55rem; border-radius: 4px; font-family: var(--font-mono); font-size: 0.7rem;
     }
 
-    /* AUTOCOMPLETE DROPDOWN */
     .autocomplete-wrap { position: relative; }
     .autocomplete-menu {
       position: absolute; top: 100%; left: 0; right: 0; z-index: 60;
-      background: var(--bg-panel); border: 1px solid var(--accent-cyan);
-      border-top: none; border-radius: 0 0 6px 6px;
-      max-height: 260px; overflow-y: auto; display: none;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+      background: var(--bg-panel); border: 1px solid var(--accent-cyan); border-top: none; border-radius: 0 0 6px 6px;
+      max-height: 240px; overflow-y: auto; display: none;
     }
     .autocomplete-menu.open { display: block; }
     .autocomplete-item {
-      padding: 0.55rem 0.75rem; cursor: pointer; display: flex;
-      justify-content: space-between; align-items: center; gap: 0.5rem;
-      border-bottom: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 0.76rem;
+      padding: 0.5rem 0.7rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 0.74rem;
     }
-    .autocomplete-item:last-child { border-bottom: none; }
-    .autocomplete-item:hover, .autocomplete-item.active { background: rgba(0, 229, 255, 0.12); }
+    .autocomplete-item:hover, .autocomplete-item.active { background: rgba(34, 211, 238, 0.12); }
 
-    /* ROLE BANNER */
-    .rbac-banner {
-      padding: 0.85rem 1rem; border-radius: 6px; margin-bottom: 1rem;
-      font-family: var(--font-mono); font-size: 0.78rem;
-      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    .report-section {
+      background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 6px;
+      padding: 0.85rem 1rem; margin-bottom: 0.75rem;
     }
-    .rbac-banner.locked {
-      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--accent-amber);
-    }
-    .rbac-banner.info {
-      background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.3); color: var(--accent-cyan);
-    }
+    .report-section h4 { font-family: var(--font-mono); font-size: 0.76rem; color: var(--accent-cyan); margin-bottom: 0.35rem; text-transform: uppercase; }
+    .report-section p { font-size: 0.84rem; color: var(--text-main); }
 
-    /* MODAL */
     .modal-overlay {
       position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(6px);
-      z-index: 1000; display: none; align-items: center; justify-content: center;
+      background: rgba(0, 0, 0, 0.75); z-index: 1000; display: none; align-items: center; justify-content: center;
     }
     .modal-overlay.open { display: flex; }
     .modal-dialog {
       width: 470px; max-width: 95vw; background: var(--bg-panel);
-      border: 1px solid var(--accent-cyan); box-shadow: var(--glow-cyan); border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--accent-cyan); border-radius: 8px; overflow: hidden;
     }
-    .modal-header {
-      padding: 1rem 1.25rem; background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);
-      display: flex; align-items: center; justify-content: space-between;
-    }
-    .modal-close { background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem; }
-    .modal-close:hover { color: var(--accent-crimson); }
+    .modal-header { padding: 0.9rem 1.15rem; background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; }
+    .modal-close { background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.2rem; }
   </style>
 </head>
 <body>
-
-  <!-- TOP TELEMETRY HEADER -->
   <header>
     <div class="brand">
       <div class="brand-logo">DT</div>
-      <div class="brand-title">
-        DEPTRACE
-        <span class="brand-version">v0.2.0-RBAC</span>
-      </div>
+      <div class="brand-title">DEPTRACE <span class="brand-version">v0.2.0-VERSIONED</span></div>
     </div>
-
     <div class="telemetry-strip">
-      <div class="telemetry-item">
-        <div class="status-dot" id="db-status-dot"></div>
-        <span>API: <strong id="db-status-text">CHECKING</strong></span>
-      </div>
-      <div class="telemetry-item">
-        <div class="status-dot" id="redis-status-dot"></div>
-        <span>REDIS: <strong id="redis-status-text">CHECKING</strong></span>
-      </div>
-      <div class="telemetry-item">
-        <span>NODES: <strong id="total-nodes-count">0</strong></span>
-      </div>
-      <div class="telemetry-item">
-        <span>EDGES: <strong id="total-edges-count">0</strong></span>
-      </div>
-
-      <div class="auth-badge" id="auth-btn" onclick="openAuthModal()">
-        <span>AUTH:</span>
-        <strong id="auth-user-display" style="color: var(--accent-cyan)">GUEST [READ-ONLY]</strong>
-      </div>
+      <div class="telemetry-item"><div class="status-dot" id="db-status-dot"></div><span>API: <strong id="db-status-text">CHECKING</strong></span></div>
+      <div class="telemetry-item"><div class="status-dot" id="redis-status-dot"></div><span>REDIS: <strong id="redis-status-text">CHECKING</strong></span></div>
+      <div class="telemetry-item"><span>NODES: <strong id="total-nodes-count">0</strong></span></div>
+      <div class="telemetry-item"><span>EDGES: <strong id="total-edges-count">0</strong></span></div>
+      <div class="auth-badge" onclick="openAuthModal()"><span>AUTH:</span> <strong id="auth-user-display" style="color:var(--accent-cyan)">GUEST</strong></div>
     </div>
   </header>
 
-  <!-- NAVIGATION TABS -->
   <nav>
-    <div class="nav-tab active" onclick="switchTab('graph')">
-      <span class="nav-num">01</span> TOPOLOGY GRAPH
-    </div>
-    <div class="nav-tab" onclick="switchTab('scanner')">
-      <span class="nav-num">02</span> PROJECT SCANNER <span class="role-tag user">USER+</span>
-    </div>
-    <div class="nav-tab" onclick="switchTab('blast')">
-      <span class="nav-num">03</span> BLAST RADIUS SIMULATOR <span class="role-tag analyst">ANALYST+</span>
-    </div>
-    <div class="nav-tab" onclick="switchTab('osv')">
-      <span class="nav-num">04</span> OSV RADAR
-    </div>
-    <div class="nav-tab" onclick="switchTab('rbac')">
-      <span class="nav-num">05</span> ACCESS &amp; ADMIN <span class="role-tag admin">RBAC</span>
-    </div>
+    <div class="nav-tab active" onclick="switchTab('overview')">01 OVERVIEW</div>
+    <div class="nav-tab" onclick="switchTab('scanner')">02 PROJECT ANALYSIS &amp; AI</div>
+    <div class="nav-tab" onclick="switchTab('graph')">03 TOPOLOGY &amp; BLAST RADIUS</div>
+    <div class="nav-tab" onclick="switchTab('osv')">04 OSV RADAR</div>
+    <div class="nav-tab" onclick="switchTab('jobs')">05 INGESTION JOBS</div>
+    <div class="nav-tab" onclick="switchTab('rbac')">06 ACCESS &amp; ADMIN</div>
   </nav>
 
-  <!-- MAIN VIEWPORT -->
   <main>
-    <!-- TAB 1: TOPOLOGY GRAPH -->
-    <div id="tab-graph" class="tab-content active">
+    <!-- TAB 1: OVERVIEW -->
+    <div id="tab-overview" class="tab-content active">
+      <div id="overview-auth-note"></div>
+      <div class="stats-strip">
+        <div class="stat-box"><div class="stat-label">PROJECTS ANALYZED</div><div class="stat-value cyan" id="ov-projects">--</div></div>
+        <div class="stat-box"><div class="stat-label">AVG HEALTH SCORE</div><div class="stat-value emerald" id="ov-health">--</div></div>
+        <div class="stat-box"><div class="stat-label">UNRESOLVED / BROKEN</div><div class="stat-value danger" id="ov-unresolved">--</div></div>
+        <div class="stat-box"><div class="stat-label">OSV VULNERABILITIES</div><div class="stat-value warn" id="ov-vulns">--</div></div>
+      </div>
+
+      <div class="grid-equal">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">// RECENT PROJECT ANALYSES</div>
+            <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.7rem;" onclick="loadOverview()">Refresh</button>
+          </div>
+          <div class="card-body" id="ov-recent-projects">Sign in to view your analyzed projects.</div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">// RECENT ASYNC INGESTION JOBS</div></div>
+          <div class="card-body" id="ov-recent-jobs">Analyst/Admin role required to inspect ingestion jobs.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: PROJECT ANALYSIS & AI REPORT -->
+    <div id="tab-scanner" class="tab-content">
+      <div id="scanner-auth-banner"></div>
+      <div class="grid-2">
+        <div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">// ANALYZE MANIFEST &amp; LOCKFILE</div></div>
+            <div class="card-body">
+              <div class="dropzone" onclick="document.getElementById('file-input').click()">
+                <div style="font-size:1.4rem; color:var(--accent-cyan);">⇪</div>
+                <div style="font-size:0.8rem; color:var(--text-muted);">Upload manifest (<code>requirements.txt</code>, <code>pyproject.toml</code>, <code>package.json</code>, or lockfile)</div>
+                <input type="file" id="file-input" style="display:none;" onchange="handleFileSelected(this, 'manifest')">
+              </div>
+
+              <div class="form-label">DEMO PRESETS:</div>
+              <div class="presets-row">
+                <button class="preset-pill" onclick="loadPreset('clean')">FastAPI Stack</button>
+                <button class="preset-pill" onclick="loadPreset('broken')">Broken Deps</button>
+                <button class="preset-pill" onclick="loadPreset('vuln')">Pinned Vulnerable</button>
+                <button class="preset-pill" onclick="loadPreset('cycle')">Cyclic Loop</button>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">PROJECT NAME</label>
+                <input type="text" id="project-name-input" class="form-input" value="Supply-Chain Gateway">
+              </div>
+              <div class="form-group">
+                <label class="form-label">MANIFEST FILENAME</label>
+                <input type="text" id="manifest-filename-input" class="form-input" value="requirements.txt">
+              </div>
+              <div class="form-group">
+                <label class="form-label">MANIFEST CONTENT</label>
+                <textarea id="manifest-textarea" class="form-textarea"></textarea>
+              </div>
+              <div class="form-group">
+                <label class="form-label">OPTIONAL LOCKFILE (poetry.lock / uv.lock / package-lock.json)</label>
+                <input type="file" id="lockfile-input" class="form-input" style="padding:0.35rem;" onchange="handleFileSelected(this, 'lockfile')">
+                <input type="hidden" id="lockfile-filename-hidden">
+                <textarea id="lockfile-textarea" class="form-textarea" style="min-height:70px; margin-top:0.4rem;" placeholder="Optional lockfile text for exact resolution..."></textarea>
+              </div>
+              <button class="btn btn-primary" id="run-scan-btn" style="width:100%;" onclick="runProjectAnalysis()">RUN VERSION-AWARE ANALYSIS</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">// YOUR PROJECT HISTORY</div>
+              <button class="preset-pill" onclick="loadSavedProjects()">Refresh</button>
+            </div>
+            <div class="card-body" id="saved-projects-list" style="font-family:var(--font-mono); font-size:0.74rem; color:var(--text-muted); max-height:220px; overflow-y:auto;">
+              Sign in to view your saved projects.
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">// PROJECT HEALTH, ISSUES &amp; AI REMEDIATION REPORT</div>
+              <div style="display:flex; gap:0.4rem;">
+                <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.7rem;" id="refresh-ai-btn" onclick="loadAIReport(lastScannedProject?.id, true)" disabled>Regenerate Report</button>
+                <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.7rem;" id="view-in-graph-btn" onclick="showScannedProjectInGraph()" disabled>View Version Graph →</button>
+              </div>
+            </div>
+            <div class="card-body" id="scan-report-container">
+              <div style="text-align:center; padding:3rem 1rem; color:var(--text-muted);">
+                Upload or paste a manifest to view the 4-dimension health score, verified OSV findings, direct vs transitive dependency resolution, and plain-English remediation plan.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: VERSION-AWARE TOPOLOGY & BLAST RADIUS -->
+    <div id="tab-graph" class="tab-content">
       <div class="card">
         <div class="card-header">
           <div class="card-title">
-            <span>// ECOSYSTEM DEPENDENCY TOPOLOGY ENGINE</span>
+            <span>// VERSION-AWARE TOPOLOGY (A → B MEANS A DEPENDS ON B)</span>
             <span class="badge badge-cyan" id="graph-mode-badge">ECOSYSTEM: PYPI</span>
           </div>
-          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-            <select id="graph-ecosystem-select" class="form-select" style="width: 115px; padding: 0.3rem 0.5rem; font-size: 0.75rem;" onchange="reloadGlobalGraph()">
+          <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <select id="graph-ecosystem-select" class="form-select" style="width:110px; padding:0.3rem;" onchange="reloadGlobalGraph()">
               <option value="pypi" selected>PyPI</option>
               <option value="npm">npm</option>
               <option value="all">All</option>
             </select>
-            <input type="text" id="graph-search-input" class="form-input" placeholder="Filter nodes (e.g. fastapi, crypto)..." style="width: 215px; padding: 0.3rem 0.6rem; font-size: 0.75rem;" oninput="filterGraphNodes(this.value)">
-            <div style="display:flex; gap:0.35rem; align-items:center;" title="Analyst/Admin: ingest a live PyPI package and its dependency edges into the topology">
-              <input type="text" id="quick-ingest-input" class="form-input" placeholder="Ingest PyPI pkg..." style="width: 145px; padding: 0.3rem 0.6rem; font-size: 0.75rem;">
-              <button class="btn btn-amber" id="quick-ingest-btn" style="padding: 0.3rem 0.65rem; font-size: 0.72rem;" onclick="quickIngestPackage()">+ Ingest</button>
-            </div>
-            <button class="btn btn-outline" id="back-to-eco-btn" style="padding: 0.3rem 0.65rem; font-size: 0.72rem; display:none;" onclick="reloadGlobalGraph()">← Ecosystem</button>
-            <button class="btn btn-outline" style="padding: 0.3rem 0.75rem; font-size: 0.72rem;" onclick="reloadGlobalGraph()">Refresh</button>
+            <input type="text" id="graph-search-input" class="form-input" placeholder="Filter pkg@version..." style="width:200px; padding:0.3rem 0.6rem;" oninput="filterGraphNodes(this.value)">
+            <button class="btn btn-outline" id="back-to-eco-btn" style="padding:0.3rem 0.6rem; font-size:0.72rem; display:none;" onclick="reloadGlobalGraph()">← Ecosystem</button>
+            <button class="btn btn-outline" style="padding:0.3rem 0.7rem; font-size:0.72rem;" onclick="reloadGlobalGraph()">Refresh</button>
           </div>
         </div>
 
         <div class="graph-viewport" id="graph-container">
-          <div class="graph-status-pill" id="graph-status-pill">
-            <span id="graph-summary-text">Loading live topology...</span>
-          </div>
-
+          <div class="graph-status-pill"><span id="graph-summary-text">Loading version-aware topology...</span></div>
           <div class="graph-controls">
-            <button class="graph-btn" title="Re-run Physics Layout" onclick="reheatSimulation()">⚡ Layout</button>
-            <button class="graph-btn" title="Zoom In" onclick="zoomGraph(1.2)">+</button>
-            <button class="graph-btn" title="Zoom Out" onclick="zoomGraph(0.8)">-</button>
-            <button class="graph-btn" title="Reset Pan & Zoom" onclick="resetGraphView()">⟲</button>
+            <button class="graph-btn" onclick="startForceSimulation()">Layout</button>
+            <button class="graph-btn" onclick="zoomGraph(1.2)">+</button>
+            <button class="graph-btn" onclick="zoomGraph(0.8)">-</button>
+            <button class="graph-btn" onclick="resetGraphView()">Reset</button>
           </div>
-
-          <svg id="network-svg" width="100%" height="100%" style="cursor: grab;"></svg>
+          <svg id="network-svg" width="100%" height="100%" style="cursor:grab;"></svg>
           <div class="edge-tooltip" id="edge-tooltip"></div>
 
           <div class="graph-legend">
-            <div class="legend-item">
-              <div class="legend-dot" style="background: var(--accent-purple); box-shadow: 0 0 6px var(--accent-purple);"></div>
-              <span>Root / Entrypoint</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-dot" style="background: var(--accent-cyan); box-shadow: 0 0 6px var(--accent-cyan);"></div>
-              <span>Package</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-dot" style="background: var(--accent-amber); box-shadow: 0 0 6px var(--accent-amber);"></div>
-              <span>Cyclic / Vulnerable</span>
-            </div>
-            <div class="legend-item">
-              <div class="legend-dot" style="background: var(--accent-crimson); box-shadow: 0 0 6px var(--accent-crimson);"></div>
-              <span>Broken / Missing</span>
-            </div>
-            <div class="legend-item" style="color: var(--text-muted);">
-              <span>Drag nodes · Scroll zoom · Click node to inspect</span>
-            </div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-purple);"></div><span>Root / Entrypoint</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cyan);"></div><span>Resolved Version</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-amber);"></div><span>Inferred / Cyclic</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-crimson);"></div><span>Broken / Unresolved</span></div>
           </div>
 
-          <!-- NODE INSPECTOR OVERLAY -->
           <div class="graph-inspector" id="node-inspector">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
-              <h4 id="inspect-title" style="color: var(--accent-cyan); font-family: var(--font-mono); font-size: 0.95rem;">package-name</h4>
+            <div style="display:flex; justify-content:space-between; margin-bottom:0.4rem;">
+              <h4 id="inspect-title" style="color:var(--accent-cyan); font-family:var(--font-mono); font-size:0.9rem;">pkg@ver</h4>
               <button onclick="closeInspector()" style="background:none; border:none; color:var(--text-muted); cursor:pointer;">✕</button>
             </div>
-            <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--text-muted); margin-bottom: 0.75rem; line-height: 1.7;">
-              <div>Ecosystem: <span id="inspect-eco" style="color:var(--text-main);">pypi</span></div>
-              <div>Version: <span id="inspect-ver" style="color:var(--text-main);">1.0.0</span></div>
-              <div>Dependents (In-Degree): <strong id="inspect-indeg" style="color:var(--accent-cyan);">0</strong> | Deps (Out): <strong id="inspect-outdeg" style="color:var(--text-main);">0</strong></div>
-              <div>Blast Radius Score: <strong id="inspect-blast" style="color:var(--accent-amber);">0.00</strong></div>
-              <div id="inspect-flags" style="margin-top: 0.25rem;"></div>
+            <div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--text-muted); line-height:1.7; margin-bottom:0.65rem;">
+              <div>Ecosystem: <strong id="inspect-eco" style="color:var(--text-main);">pypi</strong></div>
+              <div>Version: <strong id="inspect-ver" style="color:var(--text-main);">--</strong> (<span id="inspect-res-status">resolved</span>)</div>
+              <div>Dependents (In): <strong id="inspect-indeg" style="color:var(--accent-cyan);">0</strong> · Dependencies (Out): <strong id="inspect-outdeg" style="color:var(--text-main);">0</strong></div>
+              <div>Node Centrality Hint: <strong id="inspect-blast" style="color:var(--accent-amber);">0.00</strong></div>
+              <div id="inspect-flags" style="margin-top:0.25rem;"></div>
             </div>
-            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-              <button class="btn btn-outline" style="flex: 1; padding: 0.35rem 0.45rem; font-size: 0.7rem;" onclick="focusInspectedSubgraph()">Subgraph</button>
-              <button class="btn btn-primary" style="flex: 1; padding: 0.35rem 0.45rem; font-size: 0.7rem;" onclick="triggerInspectBlast()">Blast Ripple</button>
-              <button class="btn btn-outline" style="flex: 1; padding: 0.35rem 0.45rem; font-size: 0.7rem;" onclick="triggerInspectVulns()">Check OSV</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- TAB 2: PROJECT SCANNER -->
-    <div id="tab-scanner" class="tab-content">
-      <div id="scanner-auth-banner"></div>
-      <div class="grid-dashboard">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">// INGEST MANIFEST</div>
-          </div>
-          <div class="card-body">
-            <div class="dropzone" id="file-dropzone" onclick="document.getElementById('file-input').click()">
-              <div class="dropzone-icon">⇪</div>
-              <div class="dropzone-text"><strong>Drag &amp; drop manifest file</strong> or click to browse</div>
-              <div style="font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-dim); margin-top: 0.35rem;">requirements.txt, pyproject.toml, package.json</div>
-              <input type="file" id="file-input" style="display: none;" onchange="handleFileSelected(this)">
-            </div>
-
-            <div class="form-label">DEMO PRESETS:</div>
-            <div class="presets-row">
-              <button class="preset-pill" onclick="loadPreset('clean')">✓ FastAPI Web Stack</button>
-              <button class="preset-pill" onclick="loadPreset('broken')">⚠ Broken Packages</button>
-              <button class="preset-pill" onclick="loadPreset('diamond')">◈ Diamond Tree</button>
-              <button class="preset-pill" onclick="loadPreset('cycle')">⟲ Cyclic Loop</button>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">PROJECT NAME</label>
-              <input type="text" id="project-name-input" class="form-input" value="Production Supply-Chain Gateway">
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">MANIFEST FILENAME</label>
-              <input type="text" id="manifest-filename-input" class="form-input" value="requirements.txt">
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">MANIFEST CONTENT</label>
-              <textarea id="manifest-textarea" class="form-textarea" placeholder="Paste requirements.txt, pyproject.toml or package.json here..."></textarea>
-            </div>
-
-            <button class="btn btn-primary" id="run-scan-btn" style="width: 100%;" onclick="runProjectAnalysis()">
-              <span>⚡ RUN DEEP SUPPLY-CHAIN SCAN</span>
-            </button>
-
-            <div style="margin-top: 1.25rem; border-top: 1px solid var(--border-subtle); padding-top: 1rem;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                <span class="form-label" style="margin:0;">SAVED PROJECTS</span>
-                <button class="preset-pill" onclick="loadSavedProjects()">Refresh</button>
-              </div>
-              <div id="saved-projects-list" style="font-family:var(--font-mono); font-size:0.74rem; color:var(--text-muted); max-height:200px; overflow-y:auto;">
-                Sign in to view your scanned projects.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">// SCAN TELEMETRY &amp; HEALTH REPORT</div>
-            <button class="btn btn-outline" style="padding: 0.25rem 0.6rem; font-size: 0.7rem;" id="view-in-graph-btn" onclick="showScannedProjectInGraph()" disabled>
-              View In Topology Graph →
-            </button>
-          </div>
-          <div class="card-body" id="scan-report-container">
-            <div style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
-              <div style="font-size: 2.5rem; margin-bottom: 0.5rem; color: var(--text-dim);">🛡️</div>
-              <h3 style="margin-bottom: 0.5rem;">Awaiting Dependency Manifest</h3>
-              <p style="font-size: 0.85rem; max-width: 440px; margin: 0 auto;">Sign in (`USER`, `ANALYST`, or `ADMIN`) and upload or paste a manifest to detect broken packages, OSV CVEs, and project dependency graphs.</p>
+            <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+              <button class="btn btn-outline" style="flex:1; font-size:0.69rem; padding:0.3rem;" onclick="focusInspectedSubgraph()">Subgraph</button>
+              <button class="btn btn-danger" style="flex:1; font-size:0.69rem; padding:0.3rem;" onclick="triggerInspectBlast()">Blast Radius</button>
+              <button class="btn btn-outline" style="flex:1; font-size:0.69rem; padding:0.3rem;" onclick="triggerInspectVulns()">OSV Check</button>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- TAB 3: DYNAMIC BLAST RADIUS SIMULATOR -->
-    <div id="tab-blast" class="tab-content">
+      <!-- BLAST RADIUS SIMULATOR -->
       <div id="blast-auth-banner"></div>
-      <div class="grid-dashboard">
+      <div class="grid-2">
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">// DYNAMIC BLAST SIMULATOR</div>
-          </div>
+          <div class="card-header"><div class="card-title">// VERSION-AWARE BLAST RADIUS SIMULATOR</div></div>
           <div class="card-body">
-            <div style="display:flex; gap:0.4rem; margin-bottom:1rem;">
-              <button id="sim-mode-db" class="btn btn-primary" style="flex:1; font-size:0.72rem;" onclick="setBlastMode('db')">GRAPH PACKAGE</button>
+            <div style="display:flex; gap:0.4rem; margin-bottom:0.85rem;">
+              <button id="sim-mode-db" class="btn btn-primary" style="flex:1; font-size:0.72rem;" onclick="setBlastMode('db')">GRAPH VERSION</button>
               <button id="sim-mode-custom" class="btn btn-outline" style="flex:1; font-size:0.72rem;" onclick="setBlastMode('custom')">CUSTOM WHAT-IF</button>
             </div>
-
             <div id="blast-db-controls">
-              <div class="form-group autocomplete-wrap">
-                <label class="form-label">TARGET PACKAGE (ANY GRAPH OR PYPI PACKAGE)</label>
-                <input type="text" id="blast-target-input" class="form-input" placeholder="Type any package (e.g. critical-crypto, anyio, flask)..." autocomplete="off"
-                  oninput="handleBlastSuggest(this.value)" onfocus="handleBlastSuggest(this.value)">
-                <div class="autocomplete-menu" id="blast-autocomplete"></div>
-              </div>
-
               <div class="form-group">
-                <label class="form-label">LIVE PACKAGES IN TOPOLOGY GRAPH</label>
-                <select id="blast-target-select" class="form-select" onchange="document.getElementById('blast-target-input').value = this.options[this.selectedIndex]?.dataset?.name || '';">
-                  <option value="">Loading packages from database...</option>
+                <label class="form-label">SELECT PACKAGE VERSION NODE</label>
+                <select id="blast-version-select" class="form-select"></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">TRAVERSAL ENGINE</label>
+                <select id="algo-select" class="form-select">
+                  <option value="bfs">Python In-Memory Reverse BFS</option>
+                  <option value="cte">PostgreSQL Recursive CTE</option>
                 </select>
               </div>
-
-              <div class="form-label">HIGH-IMPACT TARGETS (LIVE):</div>
-              <div class="presets-row" id="blast-quick-chips"></div>
             </div>
-
             <div id="blast-custom-controls" style="display:none;">
               <div class="form-group">
-                <label class="form-label">TARGET COMPONENT TO COMPROMISE / REMOVE</label>
-                <input type="text" id="custom-blast-target" class="form-input" value="shared-auth-sdk" placeholder="e.g. shared-auth-sdk or core-logging">
+                <label class="form-label">TARGET PACKAGE@VERSION</label>
+                <input type="text" id="custom-blast-target" class="form-input" value="starlette@0.40.0">
               </div>
               <div class="form-group">
-                <label class="form-label">CUSTOM DEPENDENCY EDGES (source -&gt; dependency, one per line)</label>
-                <textarea id="custom-blast-edges" class="form-textarea" style="min-height:130px;">billing-api -> shared-auth-sdk
-checkout-worker -> billing-api
-mobile-bff -> shared-auth-sdk
-admin-portal -> mobile-bff
-analytics-etl -> core-logging</textarea>
+                <label class="form-label">CUSTOM EDGES (A -&gt; B MEANS A DEPENDS ON B)</label>
+                <textarea id="custom-blast-edges" class="form-textarea" style="min-height:110px;">fastapi@0.115.0 -> starlette@0.40.0
+checkout-api -> fastapi@0.115.0
+fastapi@0.100.0 -> starlette@0.27.0</textarea>
               </div>
               <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
-                <input type="checkbox" id="custom-include-eco" checked>
-                <label for="custom-include-eco" style="font-family:var(--font-mono); font-size:0.74rem; color:var(--text-muted);">Merge with live ecosystem dependency graph</label>
+                <input type="checkbox" id="custom-include-eco">
+                <label for="custom-include-eco" style="font-family:var(--font-mono); font-size:0.72rem; color:var(--text-muted);">Include live ecosystem graph</label>
               </div>
             </div>
-
             <div class="form-group">
-              <label class="form-label">MAX PROPAGATION DEPTH</label>
-              <input type="range" id="blast-depth-slider" min="1" max="15" value="6" style="width: 100%;" oninput="document.getElementById('depth-val').innerText = this.value">
-              <div style="font-family: var(--font-mono); font-size: 0.75rem; text-align: right; color: var(--accent-cyan);">
-                Depth: <span id="depth-val">6</span> hops
-              </div>
+              <label class="form-label">MAX PROPAGATION DEPTH: <span id="depth-val">6</span></label>
+              <input type="range" id="blast-depth-slider" min="1" max="15" value="6" style="width:100%;" oninput="document.getElementById('depth-val').innerText = this.value">
             </div>
-
-            <div class="form-group" id="blast-algo-group">
-              <label class="form-label">TRAVERSAL ENGINE</label>
-              <select id="algo-select" class="form-select">
-                <option value="bfs">In-Memory Reverse BFS (Application Engine)</option>
-                <option value="cte">PostgreSQL Recursive CTE (Database Engine)</option>
-              </select>
-            </div>
-
-            <div style="display:flex; flex-direction:column; gap:0.5rem;">
-              <button class="btn btn-danger" id="run-blast-btn" style="width: 100%;" onclick="runBlastSimulation()">
-                💥 SIMULATE SYSTEM BLAST RADIUS
-              </button>
-              <button class="btn btn-outline" id="compare-algo-btn" style="width: 100%; font-size:0.74rem;" onclick="runTraversalComparison()">
-                ⏱ BENCHMARK BFS vs POSTGRES CTE
-              </button>
+            <div style="display:flex; flex-direction:column; gap:0.45rem;">
+              <button class="btn btn-danger" id="run-blast-btn" onclick="runBlastSimulation()">CALCULATE BLAST RADIUS</button>
+              <button class="btn btn-outline" id="compare-algo-btn" onclick="runTraversalComparison()">BENCHMARK BFS vs POSTGRES CTE</button>
             </div>
           </div>
         </div>
-
         <div class="card">
           <div class="card-header">
             <div class="card-title">// DOWNSTREAM IMPACT CASCADE</div>
-            <span id="algo-exec-time" style="font-family: var(--font-mono); font-size: 0.7rem; color: var(--accent-emerald);">ENGINE: READY</span>
+            <span id="algo-exec-time" style="font-family:var(--font-mono); font-size:0.7rem; color:var(--accent-emerald);">READY</span>
           </div>
           <div class="card-body" id="blast-results-container">
-            <div style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
-              <div style="font-size: 2.5rem; margin-bottom: 0.5rem; color: var(--text-dim);">💥</div>
-              <h3 style="margin-bottom: 0.5rem;">Dynamic Blast Radius Simulator</h3>
-              <p style="font-size: 0.85rem; max-width:460px; margin:0 auto;">Select any package in the live graph, ingest any PyPI package on demand, or switch to <strong>Custom What-If</strong> to test arbitrary dependency graphs.</p>
-            </div>
+            <div style="color:var(--text-muted); font-size:0.84rem;">Select a package version node (e.g. <code>starlette@0.38.0</code> vs <code>starlette@0.27.0</code>) to compute its exact downstream blast radius.</div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- TAB 4: OSV VULNERABILITY RADAR -->
+    <!-- TAB 4: OSV RADAR -->
     <div id="tab-osv" class="tab-content">
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">// LIVE GOOGLE OSV ADVISORY SCANNER (WITH SEARCH RECOMMENDATIONS)</div>
-        </div>
+        <div class="card-header"><div class="card-title">// VERSION-AWARE OSV VULNERABILITY RADAR</div></div>
         <div class="card-body">
-          <div style="display: flex; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; align-items: flex-start;">
-            <select id="osv-eco-select" class="form-select" style="width: 110px;" onchange="onOsvEcosystemChange()">
+          <div style="display:flex; gap:0.65rem; margin-bottom:0.75rem; flex-wrap:wrap; align-items:flex-start;">
+            <select id="osv-eco-select" class="form-select" style="width:110px;">
               <option value="PyPI" selected>PyPI</option>
               <option value="npm">npm</option>
             </select>
-
-            <div class="autocomplete-wrap" style="flex: 1; min-width: 240px; max-width: 360px;">
-              <input type="text" id="osv-pkg-name" class="form-input" placeholder="Search package (live suggestions)..." value="urllib3" autocomplete="off"
-                oninput="handleOsvSuggest(this.value)" onfocus="handleOsvSuggest(this.value)" onkeydown="handleOsvKeydown(event)">
+            <div class="autocomplete-wrap" style="flex:1; min-width:220px; max-width:340px;">
+              <input type="text" id="osv-pkg-name" class="form-input" placeholder="Package name..." value="urllib3" autocomplete="off"
+                oninput="handleOsvSuggest(this.value)" onfocus="handleOsvSuggest(this.value)">
               <div class="autocomplete-menu" id="osv-autocomplete"></div>
             </div>
-
-            <div style="width: 170px;">
-              <input type="text" id="osv-pkg-ver" class="form-input" list="osv-version-datalist" placeholder="Version (optional)" value="1.26.4">
+            <div style="width:170px;">
+              <input type="text" id="osv-pkg-ver" class="form-input" list="osv-version-datalist" placeholder="Version (recommended)" value="1.26.4">
               <datalist id="osv-version-datalist"></datalist>
             </div>
-
             <button class="btn btn-primary" onclick="queryOSVDirect(false)">Lookup OSV</button>
-            <button class="btn btn-amber" id="osv-active-scan-btn" onclick="queryOSVDirect(true)" title="Requires Analyst or Admin role">Deep Scan [ANALYST+]</button>
+            <button class="btn btn-amber" id="osv-active-scan-btn" onclick="queryOSVDirect(true)">Active Scan [ANALYST+]</button>
           </div>
-
-          <div class="presets-row" style="margin-bottom: 1.25rem;">
-            <span style="font-family:var(--font-mono); font-size:0.7rem; color:var(--text-muted); padding:0.28rem 0;">RECOMMENDED TARGETS:</span>
-            <button class="preset-pill" onclick="pickOsvSuggestion('urllib3', '1.26.4', 'PyPI')">urllib3@1.26.4</button>
+          <div class="presets-row">
+            <button class="preset-pill" onclick="pickOsvSuggestion('urllib3', '1.26.4', 'PyPI')">urllib3@1.26.4 (affected)</button>
+            <button class="preset-pill" onclick="pickOsvSuggestion('urllib3', '2.2.2', 'PyPI')">urllib3@2.2.2</button>
             <button class="preset-pill" onclick="pickOsvSuggestion('requests', '2.31.0', 'PyPI')">requests@2.31.0</button>
             <button class="preset-pill" onclick="pickOsvSuggestion('jinja2', '3.1.2', 'PyPI')">jinja2@3.1.2</button>
-            <button class="preset-pill" onclick="pickOsvSuggestion('cryptography', '41.0.0', 'PyPI')">cryptography@41.0.0</button>
-            <button class="preset-pill" onclick="pickOsvSuggestion('pyyaml', '5.3.1', 'PyPI')">pyyaml@5.3.1</button>
-            <button class="preset-pill" onclick="pickOsvSuggestion('lodash', '4.17.20', 'npm')">lodash@4.17.20</button>
           </div>
-
-          <div id="osv-results-container">
-            <div style="color: var(--text-muted); font-size: 0.85rem;">Start typing a package name for live recommendations from the graph &amp; registry, then click Lookup OSV.</div>
-          </div>
+          <div id="osv-results-container" style="color:var(--text-muted); font-size:0.84rem;">Query any package and exact version to inspect matching OSV advisories.</div>
         </div>
       </div>
     </div>
 
-    <!-- TAB 5: ACCESS & ADMIN (RBAC) -->
-    <div id="tab-rbac" class="tab-content">
-      <div class="grid-dashboard">
+    <!-- TAB 5: ASYNC INGESTION JOBS -->
+    <div id="tab-jobs" class="tab-content">
+      <div id="jobs-auth-banner"></div>
+      <div class="grid-2">
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">// CURRENT SESSION &amp; ROLE MATRIX</div>
-          </div>
-          <div class="card-body" id="rbac-summary-container">
-            Loading permissions...
+          <div class="card-header"><div class="card-title">// QUEUE ASYNC INGESTION JOB</div></div>
+          <div class="card-body">
+            <div class="form-group">
+              <label class="form-label">ECOSYSTEM</label>
+              <select id="ingest-eco" class="form-select">
+                <option value="pypi" selected>PyPI</option>
+                <option value="npm">npm</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">PACKAGE NAME</label>
+              <input type="text" id="ingest-pkg" class="form-input" placeholder="e.g. flask, httpx, lodash">
+            </div>
+            <div class="form-group">
+              <label class="form-label">TRANSITIVE DEPTH (BOUNDED)</label>
+              <select id="ingest-depth" class="form-select">
+                <option value="0">0 (Target package only)</option>
+                <option value="1" selected>1 (Direct dependencies)</option>
+                <option value="2">2 (2 hops, max 15 pkgs)</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" id="queue-ingest-btn" style="width:100%;" onclick="queueIngestionJob()">QUEUE JOB (202 ACCEPTED)</button>
           </div>
         </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">// DURABLE WORKER QUEUE STATUS</div>
+            <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.7rem;" onclick="loadIngestionJobs()">Refresh</button>
+          </div>
+          <div class="card-body" id="ingestion-jobs-container">Analyst or Admin role required to view ingestion jobs.</div>
+        </div>
+      </div>
+    </div>
 
+    <!-- TAB 6: ACCESS, RBAC, STEP-UP & AUDIT -->
+    <div id="tab-rbac" class="tab-content">
+      <div class="grid-equal">
+        <div class="card">
+          <div class="card-header"><div class="card-title">// DB-BACKED RBAC PERMISSION MATRIX</div></div>
+          <div class="card-body" id="rbac-summary-container">Loading permissions...</div>
+        </div>
         <div class="card">
           <div class="card-header">
-            <div class="card-title">// ADMIN GOVERNANCE &amp; REDIS TELEMETRY</div>
-            <span class="role-tag admin">ADMIN ONLY</span>
+            <div class="card-title">// USER GOVERNANCE, STEP-UP AUTH &amp; REDIS TELEMETRY</div>
+            <span class="badge badge-broken">ADMIN / SUPER_ADMIN</span>
           </div>
-          <div class="card-body" id="admin-panel-container">
-            Sign in as an Administrator to manage user roles and Redis cache.
-          </div>
+          <div class="card-body" id="admin-panel-container">Sign in as Admin or Super Admin to manage users, roles, and Redis cache.</div>
         </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">// SECURITY AUDIT TRAIL</div>
+          <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.7rem;" onclick="renderRbacTab()">Refresh Logs</button>
+        </div>
+        <div class="card-body" id="audit-logs-container">Admin or Super Admin role required to view security audit logs.</div>
       </div>
     </div>
   </main>
@@ -700,130 +596,127 @@ analytics-etl -> core-logging</textarea>
   <div class="modal-overlay" id="auth-modal">
     <div class="modal-dialog">
       <div class="modal-header">
-        <div class="card-title">// AUTHENTICATION &amp; RBAC CONSOLE</div>
+        <div class="card-title">// AUTHENTICATION CONSOLE</div>
         <button class="modal-close" onclick="closeAuthModal()">✕</button>
       </div>
-      <div style="padding: 1.25rem;">
-        <div id="auth-active-session" style="display:none; margin-bottom:1rem; padding:0.75rem; background:var(--bg-subtle); border:1px solid var(--border-accent); border-radius:6px; font-family:var(--font-mono); font-size:0.76rem;">
+      <div style="padding:1.15rem;">
+        <div id="auth-active-session" style="display:none; margin-bottom:0.9rem; padding:0.65rem; background:var(--bg-subtle); border:1px solid var(--border-accent); border-radius:6px; font-family:var(--font-mono); font-size:0.74rem;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Signed in as <strong id="modal-current-user" style="color:var(--accent-emerald);"></strong></span>
-            <button class="btn btn-danger" style="padding:0.25rem 0.6rem; font-size:0.7rem;" onclick="logoutUser()">SIGN OUT</button>
+            <span>Signed in: <strong id="modal-current-user" style="color:var(--accent-emerald);"></strong></span>
+            <button class="btn btn-danger" style="padding:0.22rem 0.55rem; font-size:0.68rem;" onclick="logoutUser()">SIGN OUT</button>
           </div>
         </div>
-
-        <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+        <div style="display:flex; gap:0.5rem; margin-bottom:0.9rem;">
           <button id="modal-tab-login" class="btn btn-primary" style="flex:1;" onclick="setAuthMode('login')">LOGIN</button>
           <button id="modal-tab-reg" class="btn btn-outline" style="flex:1;" onclick="setAuthMode('register')">REGISTER [USER]</button>
         </div>
-
-        <div class="form-group" id="group-email" style="display: none;">
-          <label class="form-label">EMAIL ADDRESS</label>
+        <div class="form-group" id="group-email" style="display:none;">
+          <label class="form-label">EMAIL</label>
           <input type="email" id="auth-email" class="form-input" placeholder="developer@company.com">
         </div>
-
         <div class="form-group">
           <label class="form-label">USERNAME OR EMAIL</label>
-          <input type="text" id="auth-username" class="form-input" placeholder="username">
+          <input type="text" id="auth-username" class="form-input">
         </div>
-
         <div class="form-group">
           <label class="form-label">PASSWORD</label>
-          <input type="password" id="auth-password" class="form-input" placeholder="••••••••">
+          <input type="password" id="auth-password" class="form-input">
         </div>
-
-        <div id="auth-error-msg" style="color: var(--accent-crimson); font-family: var(--font-mono); font-size: 0.75rem; margin-bottom: 0.75rem; display: none;"></div>
-
-        <button class="btn btn-primary" style="width: 100%; margin-bottom: 1rem;" id="auth-submit-btn" onclick="submitAuth()">SIGN IN</button>
-
-        <div style="border-top: 1px solid var(--border-subtle); padding-top: 0.85rem;">
-          <div class="form-label" style="margin-bottom: 0.45rem;">DEMO ACCOUNTS (TEST RBAC ROLES):</div>
-          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-            <button class="preset-pill" onclick="fillDemoCreds('developer', 'dev123')">developer [USER]</button>
-            <button class="preset-pill" onclick="fillDemoCreds('analyst', 'analyst123')">analyst [ANALYST]</button>
-            <button class="preset-pill" onclick="fillDemoCreds('admin', 'admin123')">admin [ADMIN]</button>
+        <div id="auth-error-msg" style="color:var(--accent-crimson); font-family:var(--font-mono); font-size:0.74rem; margin-bottom:0.7rem; display:none;"></div>
+        <button class="btn btn-primary" style="width:100%; margin-bottom:0.85rem;" id="auth-submit-btn" onclick="submitAuth()">SIGN IN</button>
+        <div style="border-top:1px solid var(--border-subtle); padding-top:0.75rem;">
+          <div class="form-label">SEEDED DEMO ACCOUNTS:</div>
+          <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+            <button class="preset-pill" onclick="fillDemoCreds('developer', 'dev123')">developer [user]</button>
+            <button class="preset-pill" onclick="fillDemoCreds('analyst', 'analyst123')">analyst [analyst]</button>
+            <button class="preset-pill" onclick="fillDemoCreds('admin', 'admin123')">admin [admin]</button>
+            <button class="preset-pill" onclick="fillDemoCreds('superadmin', 'superadmin123')">superadmin [super_admin]</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- STEP-UP RE-AUTH MODAL -->
+  <div class="modal-overlay" id="stepup-modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="card-title">// STEP-UP RE-AUTHENTICATION REQUIRED</div>
+        <button class="modal-close" onclick="closeStepUpModal()">✕</button>
+      </div>
+      <div style="padding:1.15rem;">
+        <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.9rem;">
+          Confirm your current password to authorize role assignment for <strong id="stepup-target-label" style="color:var(--accent-cyan);"></strong>.
+        </p>
+        <div class="form-group">
+          <label class="form-label">CURRENT PASSWORD</label>
+          <input type="password" id="stepup-password-input" class="form-input" placeholder="Enter your password to confirm">
+        </div>
+        <div id="stepup-error-msg" style="color:var(--accent-crimson); font-family:var(--font-mono); font-size:0.74rem; margin-bottom:0.7rem; display:none;"></div>
+        <button class="btn btn-danger" style="width:100%;" onclick="confirmStepUpRoleChange()">VERIFY &amp; APPLY ROLE CHANGE</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // GLOBAL STATE
-    let currentAuthToken = localStorage.getItem("deptrace_token") || null;
-    let currentUser = JSON.parse(localStorage.getItem("deptrace_user") || "null");
+    let currentAuthToken = localStorage.getItem('deptrace_token') || null;
+    let currentRefreshToken = localStorage.getItem('deptrace_refresh') || null;
+    let currentUser = JSON.parse(localStorage.getItem('deptrace_user') || 'null');
     let currentPermissions = [];
     let roleMatrix = {};
 
     let globalNodes = [];
     let globalEdges = [];
-    let graphMode = "ecosystem"; // "ecosystem" | "project" | "subgraph"
-    let graphSearchTerm = "";
+    let graphSearchTerm = '';
     let selectedNodeId = null;
     let lastScannedProject = null;
-
     let graphZoom = 1.0;
     let graphPan = { x: 0, y: 0 };
     let isPanning = false;
     let draggedNode = null;
     let dragStart = { x: 0, y: 0 };
-    let activeAuthMode = 'login';
-    let blastMode = 'db';
     let simAnimId = null;
     let simAlpha = 0;
 
-    let osvSuggestIdx = -1;
-    let osvSuggestions = [];
+    let activeAuthMode = 'login';
+    let blastMode = 'db';
+    let pendingRoleChange = null;
     let suggestDebounce = null;
-    let blastDebounce = null;
+    let jobsPollTimer = null;
 
-    const ROLE_LEVEL = { guest: 0, user: 1, analyst: 2, admin: 3 };
-
-    function escapeHtml(str) {
-      if (str === null || str === undefined) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function getUserRole() {
-      return (currentUser && currentAuthToken && currentUser.role) ? currentUser.role : 'guest';
-    }
-
-    function hasMinRole(minRole) {
-      return (ROLE_LEVEL[getUserRole()] || 0) >= (ROLE_LEVEL[minRole] || 99);
-    }
-
-    function authHeaders(extra = {}) {
-      const headers = { ...extra };
-      if (currentAuthToken) headers['Authorization'] = `Bearer ${currentAuthToken}`;
-      return headers;
-    }
-
-    // PRESETS
+    const ROLE_LEVEL = { guest: 0, user: 1, analyst: 2, admin: 3, super_admin: 4 };
     const PRESETS = {
-      clean: `fastapi>=0.115.0\nrequests>=2.32.0\npydantic>=2.9.0`,
-      broken: `requests>=2.32.0\nnonexistent-security-guard==9.9.9\ninvalid-cryptolib-xyz==0.1.0\nfastapi>=0.115.0`,
-      diamond: `analytics-service>=2.0.0\ndata-ingest>=1.0.0\ndata-transform>=1.0.0\ncore-logging>=1.2.0`,
-      cycle: `cycle-auth>=1.0.0\ncycle-session>=1.0.0\ncycle-user>=1.0.0`
+      clean: 'fastapi>=0.115.0\nrequests>=2.32.0\npydantic>=2.9.0',
+      broken: 'requests>=2.32.0\nnonexistent-security-guard==9.9.9\nfastapi>=0.115.0',
+      vuln: 'urllib3==1.26.4\nrequests==2.31.0',
+      cycle: 'cycle-auth==1.0.0\ncycle-session==1.0.0\ncycle-user==1.0.0',
     };
 
-    function loadPreset(key) {
-      document.getElementById('manifest-textarea').value = PRESETS[key] || '';
-      document.getElementById('project-name-input').value = `Project [${key.toUpperCase()}]`;
+    function escapeHtml(s) {
+      if (s === null || s === undefined) return '';
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+
+    function getUserRole() { return (currentUser && currentAuthToken && currentUser.role) ? currentUser.role : 'guest'; }
+    function hasPerm(code) { return currentPermissions.includes(code); }
+    function authHeaders(extra = {}) {
+      const h = { ...extra };
+      if (currentAuthToken) h['Authorization'] = `Bearer ${currentAuthToken}`;
+      return h;
+    }
+
+    function loadPreset(k) {
+      document.getElementById('manifest-textarea').value = PRESETS[k] || '';
+      document.getElementById('project-name-input').value = `Project [${k.toUpperCase()}]`;
       document.getElementById('manifest-filename-input').value = 'requirements.txt';
     }
 
-    // INIT
     window.addEventListener('DOMContentLoaded', async () => {
       await verifySession();
       await checkBackendHealth();
-      await reloadGlobalGraph();
-      await loadBlastTargets();
-      await fetchOsvVersionSuggestions('urllib3', 'PyPI');
       loadPreset('clean');
+      await loadOverview();
+      await reloadGlobalGraph();
     });
 
     async function verifySession() {
@@ -834,11 +727,9 @@ analytics-etl -> core-logging</textarea>
             currentUser = await res.json();
             localStorage.setItem('deptrace_user', JSON.stringify(currentUser));
           } else {
-            logoutUser(true);
+            await logoutUser(true);
           }
-        } catch {
-          // keep local state if transient network error
-        }
+        } catch {}
       }
       await refreshPermissions();
       updateAuthUI();
@@ -848,121 +739,91 @@ analytics-etl -> core-logging</textarea>
       try {
         const res = await fetch('/api/v1/auth/permissions', { headers: authHeaders() });
         if (res.ok) {
-          const data = await res.json();
-          currentPermissions = data.permissions || [];
-          roleMatrix = data.role_matrix || {};
+          const d = await res.json();
+          currentPermissions = d.permissions || [];
+          roleMatrix = d.role_matrix || {};
         }
-      } catch (e) {
-        console.error('Failed to fetch permissions:', e);
-      }
+      } catch {}
     }
 
     async function checkBackendHealth() {
       try {
         const res = await fetch('/health');
         if (res.ok) {
-          const data = await res.json();
+          const d = await res.json();
           document.getElementById('db-status-dot').className = 'status-dot';
           document.getElementById('db-status-text').innerText = 'ONLINE';
-          const cs = data.cache_stats || {};
-          if (data.cache_connected) {
-            document.getElementById('redis-status-dot').className = 'status-dot';
-            document.getElementById('redis-status-text').innerText = `CONNECTED (${cs.key_count ?? 0} KEYS)`;
-          } else {
-            document.getElementById('redis-status-dot').className = 'status-dot warn';
-            document.getElementById('redis-status-text').innerText = `MEMORY FALLBACK (${cs.key_count ?? 0})`;
-          }
+          const cs = d.cache_stats || {};
+          const ratio = Math.round((cs.hit_ratio || 0) * 100);
+          document.getElementById('redis-status-dot').className = d.cache_connected ? 'status-dot' : 'status-dot warn';
+          document.getElementById('redis-status-text').innerText = d.cache_connected
+            ? `CONNECTED (${cs.key_count ?? 0} keys, ${ratio}% hit)`
+            : `MEMORY (${cs.key_count ?? 0} keys, ${ratio}% hit)`;
         }
-      } catch (e) {
+      } catch {
         document.getElementById('db-status-dot').className = 'status-dot danger';
         document.getElementById('db-status-text').innerText = 'OFFLINE';
       }
     }
 
-    // NAVIGATION
-    function switchTab(tabId) {
-      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-      const tabs = ['graph', 'scanner', 'blast', 'osv', 'rbac'];
-      const idx = tabs.indexOf(tabId);
-      if (idx !== -1) {
-        document.querySelectorAll('.nav-tab')[idx].classList.add('active');
-        document.getElementById(`tab-${tabId}`).classList.add('active');
-      }
-      if (tabId === 'graph') renderGraph();
-      if (tabId === 'scanner') loadSavedProjects();
-      if (tabId === 'blast') loadBlastTargets();
-      if (tabId === 'rbac') renderRbacTab();
-    }
-
-    // AUTH & RBAC UI
     function updateAuthUI() {
       const display = document.getElementById('auth-user-display');
       const role = getUserRole();
       if (currentUser && currentAuthToken) {
         display.innerText = `${currentUser.username.toUpperCase()} [${role.toUpperCase()}]`;
-        display.style.color = role === 'admin' ? 'var(--accent-crimson)' : (role === 'analyst' ? 'var(--accent-amber)' : 'var(--accent-emerald)');
+        display.style.color = role.includes('admin') ? 'var(--accent-crimson)' : (role === 'analyst' ? 'var(--accent-amber)' : 'var(--accent-emerald)');
       } else {
         display.innerText = 'GUEST [READ-ONLY]';
         display.style.color = 'var(--accent-cyan)';
       }
 
-      // Role gates across tabs
-      const ingestBtn = document.getElementById('quick-ingest-btn');
-      const ingestInput = document.getElementById('quick-ingest-input');
-      if (hasMinRole('analyst')) {
-        ingestBtn.disabled = false;
-        ingestInput.disabled = false;
-        ingestInput.placeholder = 'Ingest PyPI pkg...';
-      } else {
-        ingestBtn.disabled = true;
-        ingestInput.disabled = true;
-        ingestInput.placeholder = 'Ingest (Analyst+ only)';
-      }
+      const canAnalyze = hasPerm('project:create') && hasPerm('analysis:run');
+      document.getElementById('run-scan-btn').disabled = !canAnalyze;
+      document.getElementById('scanner-auth-banner').innerHTML = canAnalyze ? '' :
+        `<div class="rbac-banner locked"><span>Authentication required (<code>project:create</code> &amp; <code>analysis:run</code>) to analyze and store projects.</span><button class="btn btn-amber" onclick="openAuthModal()">Sign In</button></div>`;
 
-      const scannerBanner = document.getElementById('scanner-auth-banner');
-      const runScanBtn = document.getElementById('run-scan-btn');
-      if (!hasMinRole('user')) {
-        scannerBanner.innerHTML = `<div class="rbac-banner locked"><span>🔒 Authentication required: Sign in as <strong>USER</strong>, <strong>ANALYST</strong>, or <strong>ADMIN</strong> to scan and store project manifests.</span><button class="btn btn-amber" onclick="openAuthModal()">Sign In</button></div>`;
-        runScanBtn.disabled = true;
-      } else {
-        scannerBanner.innerHTML = '';
-        runScanBtn.disabled = false;
-      }
+      const canBlast = hasPerm('graph:blast_radius');
+      document.getElementById('run-blast-btn').disabled = !canBlast;
+      document.getElementById('compare-algo-btn').disabled = !hasPerm('graph:compare_traversal');
+      document.getElementById('blast-auth-banner').innerHTML = canBlast ? '' :
+        `<div class="rbac-banner locked"><span>Permission <code>graph:blast_radius</code> (Analyst+) required for Blast Radius simulation.</span><button class="btn btn-amber" onclick="openAuthModal()">Switch Role</button></div>`;
 
-      const blastBanner = document.getElementById('blast-auth-banner');
-      const runBlastBtn = document.getElementById('run-blast-btn');
-      const compareBtn = document.getElementById('compare-algo-btn');
-      if (!hasMinRole('analyst')) {
-        blastBanner.innerHTML = `<div class="rbac-banner locked"><span>🔒 Restricted Capability: Blast Radius Simulation &amp; Traversal Benchmarking require <strong>ANALYST</strong> or <strong>ADMIN</strong> role (current: <strong>${role.toUpperCase()}</strong>).</span><button class="btn btn-amber" onclick="openAuthModal()">Switch Role / Sign In</button></div>`;
-        runBlastBtn.disabled = true;
-        compareBtn.disabled = true;
-      } else {
-        blastBanner.innerHTML = '';
-        runBlastBtn.disabled = false;
-        compareBtn.disabled = false;
-      }
+      document.getElementById('osv-active-scan-btn').disabled = !hasPerm('vulnerability:scan');
 
-      const activeScanBtn = document.getElementById('osv-active-scan-btn');
-      activeScanBtn.disabled = !hasMinRole('analyst');
+      const canIngest = hasPerm('ingestion:manage');
+      document.getElementById('queue-ingest-btn').disabled = !canIngest;
+      document.getElementById('jobs-auth-banner').innerHTML = hasPerm('ingestion:read') ? '' :
+        `<div class="rbac-banner locked"><span>Permission <code>ingestion:read</code> / <code>ingestion:manage</code> required for async ingestion jobs.</span><button class="btn btn-amber" onclick="openAuthModal()">Switch Role</button></div>`;
     }
 
+    function switchTab(tabId) {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      const tabs = ['overview', 'scanner', 'graph', 'osv', 'jobs', 'rbac'];
+      const idx = tabs.indexOf(tabId);
+      if (idx !== -1) {
+        document.querySelectorAll('.nav-tab')[idx].classList.add('active');
+        document.getElementById(`tab-${tabId}`).classList.add('active');
+      }
+      if (tabId === 'overview') loadOverview();
+      if (tabId === 'scanner') loadSavedProjects();
+      if (tabId === 'graph') renderGraph();
+      if (tabId === 'jobs') loadIngestionJobs();
+      if (tabId === 'rbac') renderRbacTab();
+    }
+
+    // AUTH MODAL
     function openAuthModal() {
-      const sessionBox = document.getElementById('auth-active-session');
+      const box = document.getElementById('auth-active-session');
       if (currentUser && currentAuthToken) {
-        sessionBox.style.display = 'block';
-        document.getElementById('modal-current-user').innerText = `${currentUser.username} [${currentUser.role.toUpperCase()}]`;
+        box.style.display = 'block';
+        document.getElementById('modal-current-user').innerText = `${currentUser.username} [${currentUser.role}]`;
       } else {
-        sessionBox.style.display = 'none';
+        box.style.display = 'none';
       }
       document.getElementById('auth-modal').classList.add('open');
-      setAuthMode('login');
     }
-
-    function closeAuthModal() {
-      document.getElementById('auth-modal').classList.remove('open');
-    }
-
+    function closeAuthModal() { document.getElementById('auth-modal').classList.remove('open'); }
     function setAuthMode(mode) {
       activeAuthMode = mode;
       document.getElementById('modal-tab-login').className = mode === 'login' ? 'btn btn-primary' : 'btn btn-outline';
@@ -971,11 +832,10 @@ analytics-etl -> core-logging</textarea>
       document.getElementById('auth-submit-btn').innerText = mode === 'register' ? 'CREATE USER ACCOUNT' : 'SIGN IN';
       document.getElementById('auth-error-msg').style.display = 'none';
     }
-
-    function fillDemoCreds(username, password) {
+    function fillDemoCreds(u, p) {
       setAuthMode('login');
-      document.getElementById('auth-username').value = username;
-      document.getElementById('auth-password').value = password;
+      document.getElementById('auth-username').value = u;
+      document.getElementById('auth-password').value = p;
     }
 
     async function submitAuth() {
@@ -983,37 +843,26 @@ analytics-etl -> core-logging</textarea>
       const password = document.getElementById('auth-password').value;
       const email = document.getElementById('auth-email').value.trim();
       const errEl = document.getElementById('auth-error-msg');
-
-      if (!username || !password || (activeAuthMode === 'register' && !email)) {
-        errEl.innerText = 'Please complete all required fields.';
-        errEl.style.display = 'block';
-        return;
-      }
-
+      errEl.style.display = 'none';
       try {
         const url = activeAuthMode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login';
         const body = activeAuthMode === 'register'
           ? { username, email, password, role: 'user' }
           : { username_or_email: username, password };
-
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Authentication failed');
-
         currentAuthToken = data.access_token;
+        currentRefreshToken = data.refresh_token;
         currentUser = data.user;
         localStorage.setItem('deptrace_token', currentAuthToken);
+        localStorage.setItem('deptrace_refresh', currentRefreshToken || '');
         localStorage.setItem('deptrace_user', JSON.stringify(currentUser));
-
         await refreshPermissions();
         updateAuthUI();
         closeAuthModal();
+        loadOverview();
         loadSavedProjects();
-        renderRbacTab();
       } catch (err) {
         errEl.innerText = err.message;
         errEl.style.display = 'block';
@@ -1021,537 +870,100 @@ analytics-etl -> core-logging</textarea>
     }
 
     async function logoutUser(silent = false) {
+      if (currentRefreshToken) {
+        fetch('/api/v1/auth/logout', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: currentRefreshToken })
+        }).catch(() => {});
+      }
       currentAuthToken = null;
+      currentRefreshToken = null;
       currentUser = null;
       localStorage.removeItem('deptrace_token');
+      localStorage.removeItem('deptrace_refresh');
       localStorage.removeItem('deptrace_user');
       await refreshPermissions();
       updateAuthUI();
-      if (!silent) {
-        closeAuthModal();
-        loadSavedProjects();
-        renderRbacTab();
+      if (!silent) { closeAuthModal(); loadOverview(); loadSavedProjects(); renderRbacTab(); }
+    }
+
+    // TAB 1: OVERVIEW
+    async function loadOverview() {
+      await checkBackendHealth();
+      const projEl = document.getElementById('ov-recent-projects');
+      const jobsEl = document.getElementById('ov-recent-jobs');
+
+      if (!hasPerm('project:read_own')) {
+        document.getElementById('ov-projects').innerText = '0';
+        document.getElementById('ov-health').innerText = '--';
+        document.getElementById('ov-unresolved').innerText = '--';
+        document.getElementById('ov-vulns').innerText = '--';
+        projEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.84rem;">Sign in to view your analyzed projects.</div>';
+      } else {
+        const res = await fetch('/api/v1/projects/summary', { headers: authHeaders() });
+        if (res.ok) {
+          const s = await res.json();
+          document.getElementById('ov-projects').innerText = s.projects_analyzed;
+          document.getElementById('ov-health').innerText = s.projects_analyzed ? `${s.average_health_score}` : '--';
+          document.getElementById('ov-unresolved').innerText = s.total_unresolved_issues;
+          document.getElementById('ov-vulns').innerText = s.total_vulnerabilities;
+          projEl.innerHTML = s.recent_projects.length
+            ? `<table><thead><tr><th>PROJECT</th><th>ECO</th><th>HEALTH</th><th>STATUS</th></tr></thead><tbody>${
+                s.recent_projects.map(p => `<tr style="cursor:pointer;" onclick="openProjectFromOverview('${p.id}')"><td><strong>${escapeHtml(p.name)}</strong></td><td>${escapeHtml(p.ecosystem)}</td><td>${p.health_score}</td><td><span class="badge ${p.analysis_status === 'complete' ? 'badge-ok' : 'badge-vuln'}">${escapeHtml(p.analysis_status)}</span></td></tr>`).join('')
+              }</tbody></table>`
+            : '<div style="color:var(--text-muted);">No projects analyzed yet. Go to Project Analysis to scan your first manifest.</div>';
+        }
+      }
+
+      if (hasPerm('ingestion:read')) {
+        const jRes = await fetch('/api/v1/ingestion/jobs?page_size=5', { headers: authHeaders() });
+        if (jRes.ok) {
+          const jd = await jRes.json();
+          jobsEl.innerHTML = (jd.items || []).length
+            ? `<table><thead><tr><th>PACKAGE</th><th>ECO</th><th>STATUS</th><th>ATTEMPTS</th></tr></thead><tbody>${
+                jd.items.map(j => `<tr><td><strong>${escapeHtml(j.package_name || j.payload?.package_name)}</strong></td><td>${escapeHtml(j.ecosystem)}</td><td><span class="badge ${j.status === 'succeeded' ? 'badge-ok' : (j.status === 'failed' ? 'badge-broken' : 'badge-vuln')}">${escapeHtml(j.status)}</span></td><td>${j.attempts}/${j.max_attempts}</td></tr>`).join('')
+              }</tbody></table>`
+            : '<div style="color:var(--text-muted);">No ingestion jobs queued yet.</div>';
+        }
+      } else {
+        jobsEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.84rem;">Requires <code>ingestion:read</code> permission (Analyst or Admin).</div>';
       }
     }
 
-    // =========================================================================
-    // TAB 1: DYNAMIC TOPOLOGY GRAPH (REAL EDGES + FORCE PHYSICS + DRAGGING)
-    // =========================================================================
-    async function reloadGlobalGraph() {
-      const eco = document.getElementById('graph-ecosystem-select').value || 'pypi';
-      graphMode = 'ecosystem';
-      selectedNodeId = null;
-      closeInspector();
-      document.getElementById('back-to-eco-btn').style.display = 'none';
-      document.getElementById('graph-mode-badge').innerText = `ECOSYSTEM: ${eco.toUpperCase()}`;
-
-      try {
-        const res = await fetch(`/api/v1/graph/topology?ecosystem=${encodeURIComponent(eco)}`);
-        if (!res.ok) throw new Error('Failed to load topology');
-        const data = await res.json();
-        loadGraphDataset(data.nodes || [], data.edges || [], data.has_cycles);
-      } catch (e) {
-        console.error('Error loading topology graph:', e);
-        document.getElementById('graph-summary-text').innerText = 'Error loading topology graph';
-      }
+    async function openProjectFromOverview(projectId) {
+      switchTab('scanner');
+      await loadProjectDetail(projectId);
     }
 
-    function loadGraphDataset(rawNodes, rawEdges, hasCycles = false) {
-      const svg = document.getElementById('network-svg');
-      const rect = svg.getBoundingClientRect();
-      const width = rect.width || 1100;
-      const height = rect.height || 640;
-      const cx = width / 2;
-      const cy = height / 2;
-
-      const existingPos = new Map(globalNodes.map(n => [n.id, { x: n.x, y: n.y }]));
-
-      globalNodes = rawNodes.map((n, idx) => {
-        const prev = existingPos.get(n.id);
-        const angle = (2 * Math.PI * idx) / Math.max(1, rawNodes.length);
-        const radius = Math.min(width, height) * 0.32;
-        return {
-          id: n.id,
-          label: n.name || n.label || n.id,
-          eco: n.ecosystem || 'pypi',
-          ver: n.latest_version || n.version || 'latest',
-          isRoot: Boolean(n.is_root),
-          isBroken: Boolean(n.is_broken),
-          isCyclic: Boolean(n.is_cyclic),
-          vulns: n.vulnerabilities_count || (n.is_vulnerable ? 1 : 0),
-          inDeg: n.in_degree ?? 0,
-          outDeg: n.out_degree ?? 0,
-          blast: n.blast_radius_score ?? 0,
-          x: prev ? prev.x : cx + Math.cos(angle) * radius + (Math.random() - 0.5) * 30,
-          y: prev ? prev.y : cy + Math.sin(angle) * radius + (Math.random() - 0.5) * 30,
-          vx: 0,
-          vy: 0,
-        };
-      });
-
-      const nodeIds = new Set(globalNodes.map(n => n.id));
-      globalEdges = rawEdges
-        .map(e => ({
-          source: e.source_id || e.source,
-          target: e.target_id || e.target,
-          constraint: e.version_constraint || e.constraint || '',
-          type: e.dependency_type || 'requires_dist',
-        }))
-        .filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
-
-      // Recompute degrees locally if project/subgraph didn't include them
-      globalNodes.forEach(n => {
-        if (!n.inDeg && !n.outDeg) {
-          n.outDeg = globalEdges.filter(e => e.source === n.id).length;
-          n.inDeg = globalEdges.filter(e => e.target === n.id).length;
-        }
-      });
-
-      document.getElementById('total-nodes-count').innerText = globalNodes.length;
-      document.getElementById('total-edges-count').innerText = globalEdges.length;
-      const cycleNotice = hasCycles ? ' · ⚠ CYCLIC LOOP DETECTED' : '';
-      document.getElementById('graph-summary-text').innerText =
-        `${globalNodes.length} nodes · ${globalEdges.length} dependency edges${cycleNotice}`;
-
-      resetGraphView(false);
-      startForceSimulation();
-    }
-
-    function startForceSimulation() {
-      if (simAnimId) cancelAnimationFrame(simAnimId);
-      simAlpha = 1.0;
-
-      const step = () => {
-        const svg = document.getElementById('network-svg');
-        const rect = svg.getBoundingClientRect();
-        const width = rect.width || 1100;
-        const height = rect.height || 640;
-        const cx = width / 2;
-        const cy = height / 2;
-
-        if (globalNodes.length > 0 && simAlpha > 0.01) {
-          const repulsion = 4200;
-          const springLen = 135;
-          const springK = 0.045;
-          const gravity = 0.015;
-          const damping = 0.82;
-
-          const nodeMap = new Map(globalNodes.map(n => [n.id, n]));
-
-          // Pairwise repulsion
-          for (let i = 0; i < globalNodes.length; i++) {
-            const a = globalNodes[i];
-            for (let j = i + 1; j < globalNodes.length; j++) {
-              const b = globalNodes[j];
-              let dx = a.x - b.x;
-              let dy = a.y - b.y;
-              let distSq = dx * dx + dy * dy + 0.1;
-              let dist = Math.sqrt(distSq);
-              let force = (repulsion / distSq) * simAlpha;
-              if (dist < 65) force += (65 - dist) * 0.25;
-              const fx = (dx / dist) * force;
-              const fy = (dy / dist) * force;
-              if (draggedNode !== a) { a.vx += fx; a.vy += fy; }
-              if (draggedNode !== b) { b.vx -= fx; b.vy -= fy; }
-            }
-          }
-
-          // Spring attraction along edges
-          for (const e of globalEdges) {
-            const src = nodeMap.get(e.source);
-            const tgt = nodeMap.get(e.target);
-            if (!src || !tgt || src === tgt) continue;
-            const dx = tgt.x - src.x;
-            const dy = tgt.y - src.y;
-            const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-            const disp = (dist - springLen) * springK * simAlpha;
-            const fx = (dx / dist) * disp;
-            const fy = (dy / dist) * disp;
-            if (draggedNode !== src) { src.vx += fx; src.vy += fy; }
-            if (draggedNode !== tgt) { tgt.vx -= fx; tgt.vy -= fy; }
-          }
-
-          // Centering & velocity integration
-          for (const n of globalNodes) {
-            if (draggedNode === n) continue;
-            n.vx += (cx - n.x) * gravity * simAlpha;
-            n.vy += (cy - n.y) * gravity * simAlpha;
-            n.vx *= damping;
-            n.vy *= damping;
-            n.x += Math.max(-18, Math.min(18, n.vx));
-            n.y += Math.max(-18, Math.min(18, n.vy));
-            n.x = Math.max(45, Math.min(width - 45, n.x));
-            n.y = Math.max(45, Math.min(height - 45, n.y));
-          }
-
-          simAlpha *= 0.985;
-        }
-
-        renderGraph();
-        if (simAlpha > 0.015 || draggedNode) {
-          simAnimId = requestAnimationFrame(step);
+    // TAB 2: PROJECT ANALYSIS & AI REPORT
+    function handleFileSelected(input, kind) {
+      if (!input.files || !input.files[0]) return;
+      const file = input.files[0];
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (kind === 'lockfile') {
+          document.getElementById('lockfile-filename-hidden').value = file.name;
+          document.getElementById('lockfile-textarea').value = e.target.result;
         } else {
-          simAnimId = null;
+          document.getElementById('project-name-input').value = file.name.replace(/\.[^/.]+$/, '');
+          document.getElementById('manifest-filename-input').value = file.name;
+          document.getElementById('manifest-textarea').value = e.target.result;
         }
       };
-
-      simAnimId = requestAnimationFrame(step);
+      reader.readAsText(file);
     }
 
-    function reheatSimulation() {
-      startForceSimulation();
-    }
-
-    function filterGraphNodes(query) {
-      graphSearchTerm = (query || '').trim().toLowerCase();
-      renderGraph();
-    }
-
-    function renderGraph() {
-      const svg = document.getElementById('network-svg');
-      svg.innerHTML = '';
-
-      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-      defs.innerHTML = `
-        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#4b5563"/>
-        </marker>
-        <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#00e5ff"/>
-        </marker>
-        <marker id="arrow-crimson" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff3366"/>
-        </marker>
-        <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
-        </marker>
-      `;
-      svg.appendChild(defs);
-
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('transform', `translate(${graphPan.x}, ${graphPan.y}) scale(${graphZoom})`);
-      svg.appendChild(g);
-
-      const nodeMap = new Map(globalNodes.map(n => [n.id, n]));
-      const tooltip = document.getElementById('edge-tooltip');
-
-      // Determine matching/connected nodes
-      const matchedIds = new Set();
-      if (graphSearchTerm) {
-        globalNodes.forEach(n => {
-          if (n.label.toLowerCase().includes(graphSearchTerm)) matchedIds.add(n.id);
-        });
-      }
-
-      const neighborIds = new Set();
-      if (selectedNodeId) {
-        neighborIds.add(selectedNodeId);
-        globalEdges.forEach(e => {
-          if (e.source === selectedNodeId) neighborIds.add(e.target);
-          if (e.target === selectedNodeId) neighborIds.add(e.source);
-        });
-      }
-
-      // Render Edges
-      globalEdges.forEach(edge => {
-        const src = nodeMap.get(edge.source);
-        const tgt = nodeMap.get(edge.target);
-        if (!src || !tgt) return;
-
-        const dx = tgt.x - src.x;
-        const dy = tgt.y - src.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const srcR = src.isRoot ? 22 : 16;
-        const tgtR = (tgt.isRoot ? 22 : 16) + 4;
-
-        const x1 = src.x + (dx / dist) * srcR;
-        const y1 = src.y + (dy / dist) * srcR;
-        const x2 = tgt.x - (dx / dist) * tgtR;
-        const y2 = tgt.y - (dy / dist) * tgtR;
-
-        const isOut = selectedNodeId && edge.source === selectedNodeId;
-        const isIn = selectedNodeId && edge.target === selectedNodeId;
-        const isCycleEdge = src.isCyclic && tgt.isCyclic;
-
-        let stroke = '#3b4654';
-        let marker = 'url(#arrow)';
-        let strokeWidth = '1.5';
-        let opacity = '0.75';
-
-        if (isOut) {
-          stroke = '#00e5ff'; marker = 'url(#arrow-cyan)'; strokeWidth = '2.4'; opacity = '1';
-        } else if (isIn) {
-          stroke = '#ff3366'; marker = 'url(#arrow-crimson)'; strokeWidth = '2.4'; opacity = '1';
-        } else if (isCycleEdge) {
-          stroke = '#f59e0b'; marker = 'url(#arrow-amber)'; strokeWidth = '1.8'; opacity = '0.9';
-        } else if (selectedNodeId) {
-          opacity = '0.18';
-        } else if (graphSearchTerm && !(matchedIds.has(src.id) || matchedIds.has(tgt.id))) {
-          opacity = '0.15';
-        }
-
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', x1);
-        line.setAttribute('y1', y1);
-        line.setAttribute('x2', x2);
-        line.setAttribute('y2', y2);
-        line.setAttribute('stroke', stroke);
-        line.setAttribute('stroke-width', strokeWidth);
-        line.setAttribute('stroke-opacity', opacity);
-        if (isCycleEdge) line.setAttribute('stroke-dasharray', '5,3');
-        line.setAttribute('marker-end', marker);
-        line.style.cursor = 'pointer';
-
-        line.addEventListener('mouseenter', (ev) => {
-          tooltip.style.display = 'block';
-          tooltip.innerHTML = `<strong>${escapeHtml(src.label)}</strong> → <strong>${escapeHtml(tgt.label)}</strong>${edge.constraint ? ` <code>${escapeHtml(edge.constraint)}</code>` : ''}`;
-          const contRect = document.getElementById('graph-container').getBoundingClientRect();
-          tooltip.style.left = `${ev.clientX - contRect.left + 12}px`;
-          tooltip.style.top = `${ev.clientY - contRect.top + 12}px`;
-        });
-        line.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
-        g.appendChild(line);
-      });
-
-      // Render Nodes
-      globalNodes.forEach(node => {
-        const nodeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        nodeG.setAttribute('transform', `translate(${node.x}, ${node.y})`);
-        nodeG.style.cursor = 'grab';
-
-        const isDimmed = (graphSearchTerm && !matchedIds.has(node.id)) ||
-                         (selectedNodeId && !neighborIds.has(node.id));
-        nodeG.setAttribute('opacity', isDimmed ? '0.22' : '1');
-
-        const r = node.isRoot ? 22 : (node.inDeg >= 3 ? 19 : 16);
-        let strokeColor = '#00e5ff';
-        let fillColor = '#0e131c';
-        if (node.isRoot) strokeColor = '#a855f7';
-        if (node.isCyclic || node.vulns > 0) strokeColor = '#f59e0b';
-        if (node.isBroken) strokeColor = '#ff3366';
-
-        if (node.id === selectedNodeId || (graphSearchTerm && matchedIds.has(node.id))) {
-          const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          halo.setAttribute('r', r + 6);
-          halo.setAttribute('fill', 'none');
-          halo.setAttribute('stroke', strokeColor);
-          halo.setAttribute('stroke-width', '1.5');
-          halo.setAttribute('stroke-opacity', '0.45');
-          nodeG.appendChild(halo);
-        }
-
-        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        circle.setAttribute('r', r);
-        circle.setAttribute('fill', fillColor);
-        circle.setAttribute('stroke', strokeColor);
-        circle.setAttribute('stroke-width', node.id === selectedNodeId ? '3' : '2');
-        nodeG.appendChild(circle);
-
-        if (node.inDeg > 0) {
-          const degText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-          degText.setAttribute('y', '4');
-          degText.setAttribute('text-anchor', 'middle');
-          degText.setAttribute('fill', strokeColor);
-          degText.setAttribute('font-family', 'JetBrains Mono');
-          degText.setAttribute('font-size', '10px');
-          degText.setAttribute('font-weight', '700');
-          degText.textContent = node.inDeg;
-          nodeG.appendChild(degText);
-        }
-
-        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        text.setAttribute('y', r + 13);
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('fill', '#f0f6fc');
-        text.setAttribute('font-family', 'JetBrains Mono');
-        text.setAttribute('font-size', '10.5px');
-        text.textContent = node.label;
-        nodeG.appendChild(text);
-
-        nodeG.addEventListener('mousedown', (e) => {
-          e.stopPropagation();
-          draggedNode = node;
-          node.dragMoved = false;
-          dragStart = { x: e.clientX, y: e.clientY };
-          if (!simAnimId) startForceSimulation();
-        });
-
-        nodeG.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!node.dragMoved) {
-            selectedNodeId = node.id;
-            openInspector(node);
-            renderGraph();
-          }
-        });
-
-        g.appendChild(nodeG);
-      });
-    }
-
-    function openInspector(node) {
-      document.getElementById('inspect-title').innerText = node.label;
-      document.getElementById('inspect-eco').innerText = node.eco || 'pypi';
-      document.getElementById('inspect-ver').innerText = node.ver || 'latest';
-      document.getElementById('inspect-indeg').innerText = node.inDeg ?? 0;
-      document.getElementById('inspect-outdeg').innerText = node.outDeg ?? 0;
-      document.getElementById('inspect-blast').innerText = Number(node.blast || 0).toFixed(3);
-
-      const flags = [];
-      if (node.isRoot) flags.push('<span class="badge badge-cyan">ENTRYPOINT / ROOT</span>');
-      if (node.isCyclic) flags.push('<span class="badge badge-vuln">IN CYCLIC LOOP</span>');
-      if (node.isBroken) flags.push('<span class="badge badge-broken">BROKEN</span>');
-      document.getElementById('inspect-flags').innerHTML = flags.join(' ');
-
-      document.getElementById('node-inspector').classList.add('open');
-      window.activeInspectedNode = node;
-    }
-
-    function closeInspector() {
-      selectedNodeId = null;
-      document.getElementById('node-inspector').classList.remove('open');
-      renderGraph();
-    }
-
-    async function focusInspectedSubgraph() {
-      const node = window.activeInspectedNode;
-      if (!node || String(node.id).startsWith('project:') || String(node.id).startsWith('pkg:')) return;
-      try {
-        const res = await fetch(`/api/v1/graph/package/${node.id}?max_depth=3&direction=both`);
-        if (!res.ok) throw new Error('Subgraph lookup failed');
-        const data = await res.json();
-        graphMode = 'subgraph';
-        document.getElementById('back-to-eco-btn').style.display = 'inline-flex';
-        document.getElementById('graph-mode-badge').innerText = `SUBGRAPH: ${node.label}`;
-        loadGraphDataset(data.nodes || [], data.edges || [], data.has_cycles);
-      } catch (err) {
-        alert(err.message);
-      }
-    }
-
-    function triggerInspectBlast() {
-      if (!window.activeInspectedNode) return;
-      const node = window.activeInspectedNode;
-      switchTab('blast');
-      setBlastMode('db');
-      document.getElementById('blast-target-input').value = node.label;
-      if (hasMinRole('analyst')) {
-        runBlastSimulation(node.id, node.label);
-      }
-    }
-
-    function triggerInspectVulns() {
-      if (!window.activeInspectedNode) return;
-      const node = window.activeInspectedNode;
-      switchTab('osv');
-      pickOsvSuggestion(node.label, '', node.eco === 'npm' ? 'npm' : 'PyPI');
-      queryOSVDirect(false);
-    }
-
-    async function quickIngestPackage() {
-      if (!hasMinRole('analyst')) {
-        openAuthModal();
-        return;
-      }
-      const input = document.getElementById('quick-ingest-input');
-      const pkgName = input.value.trim();
-      if (!pkgName) return;
-
-      const btn = document.getElementById('quick-ingest-btn');
-      btn.disabled = true;
-      btn.innerText = 'Ingesting...';
-      try {
-        const res = await fetch('/api/v1/ingestion/start', {
-          method: 'POST',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ package_name: pkgName, ecosystem: 'pypi' })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Ingestion failed');
-        if (data.status === 'failed') throw new Error(data.error_message || 'Package ingestion failed');
-        input.value = '';
-        await reloadGlobalGraph();
-        await loadBlastTargets();
-      } catch (err) {
-        alert(`Ingestion error: ${err.message}`);
-      } finally {
-        btn.disabled = false;
-        btn.innerText = '+ Ingest';
-      }
-    }
-
-    // PAN, ZOOM & NODE DRAG HANDLERS
-    const svgElem = document.getElementById('network-svg');
-    svgElem.addEventListener('mousedown', (e) => {
-      isPanning = true;
-      dragStart = { x: e.clientX - graphPan.x, y: e.clientY - graphPan.y };
-      svgElem.style.cursor = 'grabbing';
-    });
-
-    svgElem.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.1 : 0.9;
-      graphZoom = Math.max(0.35, Math.min(3.0, graphZoom * factor));
-      renderGraph();
-    }, { passive: false });
-
-    window.addEventListener('mousemove', (e) => {
-      if (draggedNode) {
-        const dx = (e.clientX - dragStart.x) / graphZoom;
-        const dy = (e.clientY - dragStart.y) / graphZoom;
-        if (Math.abs(e.clientX - dragStart.x) > 3 || Math.abs(e.clientY - dragStart.y) > 3) {
-          draggedNode.dragMoved = true;
-        }
-        draggedNode.x += dx;
-        draggedNode.y += dy;
-        draggedNode.vx = 0;
-        draggedNode.vy = 0;
-        dragStart = { x: e.clientX, y: e.clientY };
-        simAlpha = Math.max(simAlpha, 0.25);
-        renderGraph();
-        return;
-      }
-      if (!isPanning) return;
-      graphPan.x = e.clientX - dragStart.x;
-      graphPan.y = e.clientY - dragStart.y;
-      renderGraph();
-    });
-
-    window.addEventListener('mouseup', () => {
-      draggedNode = null;
-      isPanning = false;
-      svgElem.style.cursor = 'grab';
-    });
-
-    function zoomGraph(factor) {
-      graphZoom = Math.max(0.35, Math.min(3.0, graphZoom * factor));
-      renderGraph();
-    }
-
-    function resetGraphView(redraw = true) {
-      graphZoom = 1.0;
-      graphPan = { x: 0, y: 0 };
-      if (redraw) renderGraph();
-    }
-
-    // =========================================================================
-    // TAB 2: PROJECT SCANNER
-    // =========================================================================
     async function runProjectAnalysis() {
-      if (!hasMinRole('user')) {
-        openAuthModal();
-        return;
-      }
-      const name = document.getElementById('project-name-input').value.trim() || 'Uploaded Project';
+      if (!hasPerm('project:create')) { openAuthModal(); return; }
+      const name = document.getElementById('project-name-input').value.trim() || 'Analyzed Project';
       const filename = document.getElementById('manifest-filename-input').value.trim() || 'requirements.txt';
       const content = document.getElementById('manifest-textarea').value.trim();
-      if (!content) {
-        alert('Please paste manifest content or upload a file');
-        return;
-      }
+      const lockContent = document.getElementById('lockfile-textarea').value.trim() || null;
+      const lockFilename = document.getElementById('lockfile-filename-hidden').value || (lockContent ? 'poetry.lock' : null);
+      if (!content) { alert('Please provide manifest content.'); return; }
 
-      const reportContainer = document.getElementById('scan-report-container');
-      reportContainer.innerHTML = `<div style="text-align:center; padding:3rem 1rem;"><div style="color:var(--accent-cyan); font-family:var(--font-mono);">[ANALYZING SUPPLY-CHAIN...]</div></div>`;
+      const container = document.getElementById('scan-report-container');
+      container.innerHTML = `<div style="text-align:center; padding:3rem; color:var(--accent-cyan); font-family:var(--font-mono);">Resolving versions, expanding transitive tree, checking OSV advisories, and scoring project health...</div>`;
 
       try {
         const res = await fetch('/api/v1/projects/analyze-text', {
@@ -1561,46 +973,37 @@ analytics-etl -> core-logging</textarea>
             project_name: name,
             manifest_filename: filename,
             manifest_content: content,
+            lockfile_filename: lockFilename,
+            lockfile_content: lockContent,
             ecosystem: filename.endsWith('.json') ? 'npm' : 'pypi'
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Analysis request failed');
-
+        if (!res.ok) throw new Error(data.detail || 'Analysis failed');
         lastScannedProject = data;
-        renderScanReport(data);
         document.getElementById('view-in-graph-btn').disabled = false;
+        document.getElementById('refresh-ai-btn').disabled = false;
+        renderScanReport(data);
+        await loadAIReport(data.id, false);
         await loadSavedProjects();
       } catch (err) {
-        reportContainer.innerHTML = `<div style="padding:1rem; background:rgba(255,51,102,0.1); border:1px solid var(--accent-crimson); border-radius:6px; font-family:var(--font-mono); font-size:0.8rem; color:var(--accent-crimson);">${escapeHtml(err.message)}</div>`;
+        container.innerHTML = `<div style="padding:1rem; border:1px solid var(--accent-crimson); border-radius:6px; color:var(--accent-crimson); font-family:var(--font-mono);">${escapeHtml(err.message)}</div>`;
       }
     }
 
     async function loadSavedProjects() {
       const el = document.getElementById('saved-projects-list');
-      if (!hasMinRole('user')) {
-        el.innerText = 'Sign in to view your scanned projects.';
-        return;
-      }
-      try {
-        const res = await fetch('/api/v1/projects?limit=20', { headers: authHeaders() });
-        if (!res.ok) return;
-        const projects = await res.json();
-        if (!projects.length) {
-          el.innerText = 'No saved scans yet.';
-          return;
-        }
-        el.innerHTML = projects.map(p => `
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--border-subtle); gap:0.5rem;">
-            <span style="cursor:pointer; color:var(--text-main);" onclick="loadProjectDetail('${p.id}')">
-              <strong>${escapeHtml(p.name)}</strong> <span style="color:var(--text-muted)">(${p.health_score} pts)</span>
-            </span>
-            <button class="preset-pill" style="color:var(--accent-crimson);" onclick="deleteSavedProject('${p.id}')">✕</button>
-          </div>
-        `).join('');
-      } catch (e) {
-        console.error(e);
-      }
+      if (!hasPerm('project:read_own')) { el.innerText = 'Sign in to view your saved projects.'; return; }
+      const res = await fetch('/api/v1/projects?limit=25', { headers: authHeaders() });
+      if (!res.ok) return;
+      const list = await res.json();
+      if (!list.length) { el.innerText = 'No saved projects yet.'; return; }
+      el.innerHTML = list.map(p => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--border-subtle);">
+          <span style="cursor:pointer; color:var(--text-main);" onclick="loadProjectDetail('${p.id}')"><strong>${escapeHtml(p.name)}</strong> (${p.health_score} pts · ${escapeHtml(p.analysis_status)})</span>
+          <button class="preset-pill" style="color:var(--accent-crimson);" onclick="deleteSavedProject('${p.id}')">Delete</button>
+        </div>
+      `).join('');
     }
 
     async function loadProjectDetail(projectId) {
@@ -1608,595 +1011,706 @@ analytics-etl -> core-logging</textarea>
       if (!res.ok) return;
       const data = await res.json();
       lastScannedProject = data;
-      renderScanReport(data);
       document.getElementById('view-in-graph-btn').disabled = false;
+      document.getElementById('refresh-ai-btn').disabled = false;
+      renderScanReport(data);
+      await loadAIReport(projectId, false);
     }
 
     async function deleteSavedProject(projectId) {
-      const res = await fetch(`/api/v1/projects/${projectId}`, {
-        method: 'DELETE',
-        headers: authHeaders()
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        alert(d.detail || 'Delete failed');
-        return;
-      }
-      loadSavedProjects();
+      if (!confirm('Delete this analyzed project and its history?')) return;
+      const res = await fetch(`/api/v1/projects/${projectId}`, { method: 'DELETE', headers: authHeaders() });
+      if (res.ok) loadSavedProjects();
     }
 
     function renderScanReport(project) {
       const score = project.health_score;
-      const scoreClass = score > 80 ? '' : (score > 50 ? 'warn' : 'danger');
-      const depsRows = project.dependencies.map(dep => {
-        const statusBadge = dep.is_broken
+      const cls = score >= 75 ? '' : (score >= 50 ? 'warn' : 'danger');
+      const hb = (project.analysis_summary || {}).health_breakdown || {};
+      const dims = hb.dimensions || {};
+      const reasons = hb.deduction_reasons || [];
+
+      const dimCards = Object.values(dims).map(d => `
+        <div class="stat-box">
+          <div class="stat-label">${escapeHtml(d.name)} (${Math.round(d.weight * 100)}%) ${d.is_heuristic ? '· HEURISTIC' : ''}</div>
+          <div class="stat-value ${d.score >= 80 ? 'emerald' : (d.score >= 55 ? 'warn' : 'danger')}">${d.score}/100</div>
+          <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem;">${escapeHtml(d.summary)}</div>
+        </div>
+      `).join('');
+
+      const depsRows = (project.dependencies || []).map(dep => {
+        const resBadge = dep.resolution_status === 'resolved'
+          ? 'badge-ok'
+          : (dep.resolution_status === 'inferred' ? 'badge-cyan' : 'badge-broken');
+        const vulnBadge = dep.is_broken
           ? `<span class="badge badge-broken">BROKEN</span>`
-          : (dep.vulnerabilities_count > 0 ? `<span class="badge badge-vuln">${dep.vulnerabilities_count} CVEs</span>` : `<span class="badge badge-ok">HEALTHY</span>`);
-        const reasonText = dep.broken_reason ? `<div style="color: var(--accent-crimson); font-size: 0.7rem; margin-top: 2px;">✖ ${escapeHtml(dep.broken_reason)}</div>` : '';
+          : (dep.vulnerabilities_count > 0 ? `<span class="badge badge-vuln">${dep.vulnerabilities_count} CVEs</span>` : `<span class="badge badge-ok">0 CVEs</span>`);
         return `
           <tr>
-            <td><strong>${escapeHtml(dep.package_name)}</strong></td>
+            <td><strong>${escapeHtml(dep.package_name)}</strong> <span class="badge ${dep.is_direct ? 'badge-purple' : 'badge-cyan'}">${dep.is_direct ? 'DIRECT' : `TRANSITIVE D${dep.dependency_depth}`}</span></td>
             <td><code>${escapeHtml(dep.version_specifier || '*')}</code></td>
-            <td>${escapeHtml(dep.resolved_version) || '<span style="color:var(--text-dim)">unresolved</span>'}</td>
-            <td>${statusBadge}${reasonText}</td>
-            <td style="color: ${dep.blast_radius_score > 0.3 ? 'var(--accent-amber)' : 'var(--text-muted)'}">${dep.blast_radius_score}</td>
+            <td><strong>${escapeHtml(dep.resolved_version || 'unresolved')}</strong></td>
+            <td><span class="badge ${resBadge}">${escapeHtml(dep.resolution_status)}</span> <span style="color:var(--text-dim); font-size:0.68rem;">(${escapeHtml(dep.resolution_source || '')})</span></td>
+            <td>${vulnBadge}${dep.broken_reason ? `<div style="color:var(--accent-crimson); font-size:0.68rem; margin-top:2px;">${escapeHtml(dep.broken_reason)}</div>` : ''}</td>
+            <td>${dep.blast_radius_score}</td>
           </tr>
         `;
       }).join('');
 
       document.getElementById('scan-report-container').innerHTML = `
         <div class="gauge-container">
-          <div class="gauge-circle ${scoreClass}">${Math.round(score)}</div>
+          <div class="gauge-circle ${cls}">${Math.round(score)}</div>
           <div>
-            <h3>Supply Chain Health Index</h3>
-            <p style="font-size:0.8rem; color:var(--text-muted);">${score > 80 ? 'Low risk. All dependencies resolved cleanly.' : (score > 50 ? 'Medium risk. Review package warnings below.' : 'CRITICAL RISK! Broken packages or high CVE counts detected.')}</p>
+            <h3>${escapeHtml(hb.label || 'Health Score')} · ${score}/100 <span class="badge ${project.analysis_status === 'complete' ? 'badge-ok' : 'badge-vuln'}">${escapeHtml(project.analysis_status)}</span></h3>
+            <p style="font-size:0.82rem; color:var(--text-muted);">
+              Model v${escapeHtml(project.health_model_version)} · Coverage: <strong>${project.coverage_percent}%</strong> ·
+              Direct: <strong>${project.direct_dependencies}</strong> · Transitive: <strong>${project.transitive_dependencies}</strong> ·
+              Resolved: <strong>${project.resolved_dependencies_count}</strong> · Inferred: <strong>${project.inferred_dependencies_count}</strong> · Unresolved: <strong>${project.unresolved_dependencies_count}</strong>
+            </p>
           </div>
         </div>
-        <div class="stats-strip">
-          <div class="stat-box"><div class="stat-label">TOTAL PACKAGES</div><div class="stat-value cyan">${project.total_dependencies}</div></div>
-          <div class="stat-box"><div class="stat-label">BROKEN</div><div class="stat-value danger">${project.broken_dependencies_count}</div></div>
-          <div class="stat-box"><div class="stat-label">OSV CVEs</div><div class="stat-value warn">${project.vulnerabilities_count}</div></div>
-          <div class="stat-box"><div class="stat-label">MAX BLAST</div><div class="stat-value">${project.max_blast_radius_score}</div></div>
-        </div>
+        ${dimCards ? `<div class="stats-strip">${dimCards}</div>` : ''}
+        ${reasons.length ? `<div class="report-section"><h4>Score Deductions &amp; Explanations</h4><ul style="padding-left:1.1rem; font-size:0.8rem; color:var(--text-muted);">${reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : ''}
+        <div id="ai-report-slot" style="margin-bottom:1rem;"><div style="color:var(--accent-cyan); font-family:var(--font-mono); font-size:0.78rem;">Generating plain-English remediation report...</div></div>
         <div class="table-container">
           <table>
-            <thead><tr><th>PACKAGE</th><th>CONSTRAINT</th><th>RESOLVED</th><th>HEALTH</th><th>BLAST</th></tr></thead>
+            <thead><tr><th>PACKAGE</th><th>SPECIFIER</th><th>VERSION</th><th>RESOLUTION</th><th>STATUS</th><th>BLAST</th></tr></thead>
             <tbody>${depsRows}</tbody>
           </table>
         </div>
       `;
     }
 
+    async function loadAIReport(projectId, refresh = false) {
+      if (!projectId) return;
+      const slot = document.getElementById('ai-report-slot');
+      if (!slot) return;
+      try {
+        const res = await fetch(`/api/v1/projects/${projectId}/ai-report?refresh=${refresh}`, { headers: authHeaders() });
+        if (!res.ok) throw new Error('Failed to load explanation report');
+        const r = await res.json();
+
+        const remHtml = (r.remediation_steps || []).map(s => `
+          <div style="border-left:3px solid ${s.verified_safe ? 'var(--accent-emerald)' : 'var(--accent-amber)'}; padding:0.5rem 0.75rem; background:var(--bg-base); border-radius:4px; margin-bottom:0.5rem;">
+            <div style="font-family:var(--font-mono); font-size:0.75rem;">
+              <strong>#${s.order} ${escapeHtml(s.action_type.toUpperCase())}: ${escapeHtml(s.package_name)}</strong>
+              ${s.recommended_version ? `→ <span class="badge badge-ok">${escapeHtml(s.recommended_version)}</span>` : ''}
+              <span style="color:var(--text-dim);">[${escapeHtml(s.evidence_ids.join(', '))}]</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem;">${escapeHtml(s.rationale)}</div>
+            ${s.manifest_snippet ? `<code style="display:inline-block; margin-top:0.3rem; padding:2px 6px; background:var(--bg-subtle); border-radius:4px; font-size:0.74rem; color:var(--accent-cyan);">${escapeHtml(s.manifest_snippet)}</code>` : ''}
+            ${s.compatibility_warning ? `<div style="font-size:0.72rem; color:var(--accent-amber); margin-top:0.2rem;">Note: ${escapeHtml(s.compatibility_warning)}</div>` : ''}
+          </div>
+        `).join('');
+
+        slot.innerHTML = `
+          <div style="border:1px solid var(--border-accent); border-radius:8px; padding:1rem; background:rgba(16,22,34,0.8);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+              <strong style="font-family:var(--font-mono); font-size:0.82rem; color:var(--accent-cyan);">// PLAIN-ENGLISH DEVELOPER REPORT &amp; REMEDIATION</strong>
+              <span class="badge ${r.is_ai_generated ? 'badge-purple' : 'badge-cyan'}">${r.is_ai_generated ? `AI-ENHANCED (${escapeHtml(r.model_name)})` : 'DETERMINISTIC ENGINE'}</span>
+            </div>
+            <div class="report-section"><h4>Project Summary</h4><p>${escapeHtml(r.project_summary)}</p></div>
+            <div class="report-section"><h4>Critical Issues</h4><p>${escapeHtml(r.critical_issues_summary)}</p></div>
+            <div class="report-section"><h4>Vulnerable Dependencies</h4><p>${escapeHtml(r.vulnerable_dependencies_summary)}</p></div>
+            <div class="report-section"><h4>Broken or Unresolved Dependencies</h4><p>${escapeHtml(r.broken_or_unresolved_summary)}</p></div>
+            <div class="report-section"><h4>Dependency Impact &amp; Blast Radius</h4><p>${escapeHtml(r.dependency_impact_summary)}</p></div>
+            <div class="report-section"><h4>Recommended Fixes (Ordered)</h4>${remHtml || '<p>No fixes needed.</p>'}</div>
+            <div class="report-section"><h4>Improvement Plan</h4>
+              <p><strong>Urgent:</strong> ${escapeHtml((r.improvement_plan?.urgent_actions || []).join(' | '))}</p>
+              <p style="margin-top:0.3rem;"><strong>Maintenance:</strong> ${escapeHtml((r.improvement_plan?.scheduled_maintenance || []).join(' | '))}</p>
+            </div>
+            ${(r.caveats || []).length ? `<div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--accent-amber);">Caveats: ${r.caveats.map(escapeHtml).join(' | ')}</div>` : ''}
+          </div>
+        `;
+      } catch (err) {
+        slot.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono);">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
     async function showScannedProjectInGraph() {
       if (!lastScannedProject) return;
-      try {
-        const res = await fetch(`/api/v1/projects/${lastScannedProject.id}/graph`, { headers: authHeaders() });
-        if (!res.ok) {
-          const d = await res.json().catch(() => ({}));
-          throw new Error(d.detail || 'Failed to load project graph');
+      const res = await fetch(`/api/v1/projects/${lastScannedProject.id}/graph`, { headers: authHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById('back-to-eco-btn').style.display = 'inline-flex';
+      document.getElementById('graph-mode-badge').innerText = `PROJECT: ${data.project_name}`;
+      switchTab('graph');
+      loadGraphDataset(data.nodes || [], data.edges || [], false);
+    }
+
+    // TAB 3: VERSION-AWARE TOPOLOGY & BLAST RADIUS
+    async function reloadGlobalGraph() {
+      const eco = document.getElementById('graph-ecosystem-select').value || 'pypi';
+      selectedNodeId = null;
+      closeInspector();
+      document.getElementById('back-to-eco-btn').style.display = 'none';
+      document.getElementById('graph-mode-badge').innerText = `ECOSYSTEM: ${eco.toUpperCase()}`;
+
+      const res = await fetch(`/api/v1/graph/topology?ecosystem=${encodeURIComponent(eco)}&limit=250`);
+      if (!res.ok) return;
+      const data = await res.json();
+      loadGraphDataset(data.nodes || [], data.edges || [], data.has_cycles);
+      populateBlastSelect(data.nodes || []);
+    }
+
+    function populateBlastSelect(nodes) {
+      const sel = document.getElementById('blast-version-select');
+      const versionNodes = (nodes || []).filter(n => n.version_id || !String(n.id).startsWith('unresolved:'));
+      sel.innerHTML = versionNodes.map(n =>
+        `<option value="${n.id}">${escapeHtml(n.label || `${n.name}@${n.version || '?'}`)} (${n.in_degree || 0} dependents)</option>`
+      ).join('');
+    }
+
+    function loadGraphDataset(rawNodes, rawEdges, hasCycles = false) {
+      const svg = document.getElementById('network-svg');
+      const rect = svg.getBoundingClientRect();
+      const width = rect.width || 1050;
+      const height = rect.height || 600;
+      const cx = width / 2, cy = height / 2;
+
+      globalNodes = rawNodes.map((n, idx) => {
+        const angle = (2 * Math.PI * idx) / Math.max(1, rawNodes.length);
+        const radius = Math.min(width, height) * 0.34;
+        return {
+          id: n.id,
+          name: n.name || n.package_name || n.label || n.id,
+          version: n.version || n.latest_version || null,
+          label: n.label || (n.version ? `${n.name || n.package_name}@${n.version}` : (n.name || n.id)),
+          eco: n.ecosystem || 'pypi',
+          resStatus: n.resolution_status || 'resolved',
+          isRoot: Boolean(n.is_root),
+          isBroken: Boolean(n.is_broken || n.resolution_status === 'unresolved' || n.resolution_status === 'incompatible'),
+          isCyclic: Boolean(n.is_cyclic),
+          vulns: n.vulnerabilities_count || 0,
+          inDeg: n.in_degree ?? 0,
+          outDeg: n.out_degree ?? 0,
+          blast: n.blast_radius_score ?? 0,
+          x: cx + Math.cos(angle) * radius + (Math.random() - 0.5) * 20,
+          y: cy + Math.sin(angle) * radius + (Math.random() - 0.5) * 20,
+          vx: 0, vy: 0,
+        };
+      });
+
+      const nodeIds = new Set(globalNodes.map(n => n.id));
+      globalEdges = rawEdges.map(e => ({
+        source: e.source_id || e.source,
+        target: e.target_id || e.target,
+        constraint: e.version_constraint || e.constraint || '',
+        resStatus: e.resolution_status || 'resolved',
+      })).filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+
+      globalNodes.forEach(n => {
+        if (!n.inDeg && !n.outDeg) {
+          n.outDeg = globalEdges.filter(e => e.source === n.id).length;
+          n.inDeg = globalEdges.filter(e => e.target === n.id).length;
         }
-        const data = await res.json();
-        graphMode = 'project';
-        document.getElementById('back-to-eco-btn').style.display = 'inline-flex';
-        document.getElementById('graph-mode-badge').innerText = `PROJECT: ${data.project_name}`;
-        switchTab('graph');
-        loadGraphDataset(data.nodes || [], data.edges || [], false);
-      } catch (err) {
-        alert(err.message);
-      }
+      });
+
+      document.getElementById('total-nodes-count').innerText = globalNodes.length;
+      document.getElementById('total-edges-count').innerText = globalEdges.length;
+      document.getElementById('graph-summary-text').innerText =
+        `${globalNodes.length} version nodes · ${globalEdges.length} edges${hasCycles ? ' · Cycle detected' : ''}`;
+      resetGraphView(false);
+      startForceSimulation();
     }
 
-    function handleFileSelected(input) {
-      if (input.files && input.files[0]) {
-        const file = input.files[0];
-        document.getElementById('project-name-input').value = file.name.replace(/\.[^/.]+$/, '');
-        document.getElementById('manifest-filename-input').value = file.name;
-        const reader = new FileReader();
-        reader.onload = (e) => { document.getElementById('manifest-textarea').value = e.target.result; };
-        reader.readAsText(file);
-      }
+    function startForceSimulation() {
+      if (simAnimId) cancelAnimationFrame(simAnimId);
+      simAlpha = 1.0;
+      const step = () => {
+        const svg = document.getElementById('network-svg');
+        const rect = svg.getBoundingClientRect();
+        const width = rect.width || 1050, height = rect.height || 600;
+        const cx = width / 2, cy = height / 2;
+
+        if (globalNodes.length > 0 && simAlpha > 0.01) {
+          const map = new Map(globalNodes.map(n => [n.id, n]));
+          for (let i = 0; i < globalNodes.length; i++) {
+            const a = globalNodes[i];
+            for (let j = i + 1; j < globalNodes.length; j++) {
+              const b = globalNodes[j];
+              const dx = a.x - b.x, dy = a.y - b.y;
+              const distSq = dx * dx + dy * dy + 0.1, dist = Math.sqrt(distSq);
+              let f = (4200 / distSq) * simAlpha;
+              if (dist < 70) f += (70 - dist) * 0.25;
+              const fx = (dx / dist) * f, fy = (dy / dist) * f;
+              if (draggedNode !== a) { a.vx += fx; a.vy += fy; }
+              if (draggedNode !== b) { b.vx -= fx; b.vy -= fy; }
+            }
+          }
+          for (const e of globalEdges) {
+            const s = map.get(e.source), t = map.get(e.target);
+            if (!s || !t || s === t) continue;
+            const dx = t.x - s.x, dy = t.y - s.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
+            const d = (dist - 140) * 0.045 * simAlpha;
+            const fx = (dx / dist) * d, fy = (dy / dist) * d;
+            if (draggedNode !== s) { s.vx += fx; s.vy += fy; }
+            if (draggedNode !== t) { t.vx -= fx; t.vy -= fy; }
+          }
+          for (const n of globalNodes) {
+            if (draggedNode === n) continue;
+            n.vx = (n.vx + (cx - n.x) * 0.015 * simAlpha) * 0.82;
+            n.vy = (n.vy + (cy - n.y) * 0.015 * simAlpha) * 0.82;
+            n.x = Math.max(45, Math.min(width - 45, n.x + Math.max(-18, Math.min(18, n.vx))));
+            n.y = Math.max(45, Math.min(height - 45, n.y + Math.max(-18, Math.min(18, n.vy))));
+          }
+          simAlpha *= 0.985;
+        }
+        renderGraph();
+        if (simAlpha > 0.015 || draggedNode) simAnimId = requestAnimationFrame(step);
+        else simAnimId = null;
+      };
+      simAnimId = requestAnimationFrame(step);
     }
 
-    // =========================================================================
-    // TAB 3: DYNAMIC BLAST RADIUS SIMULATOR
-    // =========================================================================
+    function filterGraphNodes(q) { graphSearchTerm = (q || '').trim().toLowerCase(); renderGraph(); }
+
+    function renderGraph() {
+      const svg = document.getElementById('network-svg');
+      svg.innerHTML = '';
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.innerHTML = `
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker>
+        <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/></marker>
+        <marker id="arrow-crimson" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/></marker>
+      `;
+      svg.appendChild(defs);
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${graphPan.x}, ${graphPan.y}) scale(${graphZoom})`);
+      svg.appendChild(g);
+
+      const map = new Map(globalNodes.map(n => [n.id, n]));
+      const tooltip = document.getElementById('edge-tooltip');
+      const matched = new Set(graphSearchTerm ? globalNodes.filter(n => n.label.toLowerCase().includes(graphSearchTerm)).map(n => n.id) : []);
+
+      globalEdges.forEach(edge => {
+        const s = map.get(edge.source), t = map.get(edge.target);
+        if (!s || !t) return;
+        const dx = t.x - s.x, dy = t.y - s.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const sr = s.isRoot ? 21 : 16, tr = (t.isRoot ? 21 : 16) + 4;
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', s.x + (dx / dist) * sr);
+        line.setAttribute('y1', s.y + (dy / dist) * sr);
+        line.setAttribute('x2', t.x - (dx / dist) * tr);
+        line.setAttribute('y2', t.y - (dy / dist) * tr);
+
+        const isOut = selectedNodeId === edge.source, isIn = selectedNodeId === edge.target;
+        line.setAttribute('stroke', isOut ? '#22d3ee' : (isIn ? '#ef4444' : '#475569'));
+        line.setAttribute('stroke-width', isOut || isIn ? '2.2' : '1.4');
+        line.setAttribute('marker-end', isOut ? 'url(#arrow-cyan)' : (isIn ? 'url(#arrow-crimson)' : 'url(#arrow)'));
+        if (edge.resStatus === 'inferred') line.setAttribute('stroke-dasharray', '4,3');
+        line.addEventListener('mouseenter', ev => {
+          tooltip.style.display = 'block';
+          tooltip.innerHTML = `${escapeHtml(s.label)} → ${escapeHtml(t.label)} (${escapeHtml(edge.constraint || '*')}, ${escapeHtml(edge.resStatus)})`;
+          const r = document.getElementById('graph-container').getBoundingClientRect();
+          tooltip.style.left = `${ev.clientX - r.left + 10}px`;
+          tooltip.style.top = `${ev.clientY - r.top + 10}px`;
+        });
+        line.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+        g.appendChild(line);
+      });
+
+      globalNodes.forEach(node => {
+        const ng = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        ng.setAttribute('transform', `translate(${node.x}, ${node.y})`);
+        ng.style.cursor = 'grab';
+        if (graphSearchTerm && !matched.has(node.id)) ng.setAttribute('opacity', '0.25');
+
+        const r = node.isRoot ? 21 : 16;
+        let stroke = '#22d3ee';
+        if (node.isRoot) stroke = '#a855f7';
+        if (node.isCyclic || node.resStatus === 'inferred' || node.vulns > 0) stroke = '#f59e0b';
+        if (node.isBroken) stroke = '#ef4444';
+
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('r', r);
+        c.setAttribute('fill', '#101622');
+        c.setAttribute('stroke', stroke);
+        c.setAttribute('stroke-width', node.id === selectedNodeId ? '3' : '2');
+        ng.appendChild(c);
+
+        const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        lbl.setAttribute('y', r + 13);
+        lbl.setAttribute('text-anchor', 'middle');
+        lbl.setAttribute('fill', '#f1f5f9');
+        lbl.setAttribute('font-family', 'JetBrains Mono');
+        lbl.setAttribute('font-size', '10px');
+        lbl.textContent = node.label;
+        ng.appendChild(lbl);
+
+        ng.addEventListener('mousedown', e => {
+          e.stopPropagation(); draggedNode = node; node.dragMoved = false; dragStart = { x: e.clientX, y: e.clientY };
+          if (!simAnimId) startForceSimulation();
+        });
+        ng.addEventListener('click', e => {
+          e.stopPropagation();
+          if (!node.dragMoved) { selectedNodeId = node.id; openInspector(node); renderGraph(); }
+        });
+        g.appendChild(ng);
+      });
+    }
+
+    function openInspector(node) {
+      document.getElementById('inspect-title').innerText = node.label;
+      document.getElementById('inspect-eco').innerText = node.eco;
+      document.getElementById('inspect-ver').innerText = node.version || 'unresolved';
+      document.getElementById('inspect-res-status').innerText = node.resStatus;
+      document.getElementById('inspect-indeg').innerText = node.inDeg;
+      document.getElementById('inspect-outdeg').innerText = node.outDeg;
+      document.getElementById('inspect-blast').innerText = Number(node.blast || 0).toFixed(3);
+      document.getElementById('node-inspector').classList.add('open');
+      window.activeInspectedNode = node;
+    }
+    function closeInspector() { selectedNodeId = null; document.getElementById('node-inspector').classList.remove('open'); }
+    async function focusInspectedSubgraph() {
+      const node = window.activeInspectedNode;
+      if (!node || String(node.id).startsWith('project:') || String(node.id).startsWith('pkg:') || String(node.id).startsWith('unresolved:')) return;
+      const res = await fetch(`/api/v1/graph/package/${node.id}?max_depth=3&direction=both`);
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById('back-to-eco-btn').style.display = 'inline-flex';
+      document.getElementById('graph-mode-badge').innerText = `SUBGRAPH: ${node.label}`;
+      loadGraphDataset(data.nodes || [], data.edges || [], data.has_cycles);
+    }
+    function triggerInspectBlast() {
+      const n = window.activeInspectedNode;
+      if (!n) return;
+      setBlastMode('db');
+      const sel = document.getElementById('blast-version-select');
+      if (Array.from(sel.options).some(o => o.value === n.id)) sel.value = n.id;
+      if (hasPerm('graph:blast_radius')) runBlastSimulation();
+    }
+    function triggerInspectVulns() {
+      const n = window.activeInspectedNode;
+      if (!n) return;
+      switchTab('osv');
+      pickOsvSuggestion(n.name, n.version || '', n.eco === 'npm' ? 'npm' : 'PyPI');
+      queryOSVDirect(false);
+    }
+
+    const svgElem = document.getElementById('network-svg');
+    svgElem.addEventListener('mousedown', e => { isPanning = true; dragStart = { x: e.clientX - graphPan.x, y: e.clientY - graphPan.y }; });
+    svgElem.addEventListener('wheel', e => { e.preventDefault(); graphZoom = Math.max(0.35, Math.min(3.0, graphZoom * (e.deltaY < 0 ? 1.1 : 0.9))); renderGraph(); }, { passive: false });
+    window.addEventListener('mousemove', e => {
+      if (draggedNode) {
+        const dx = (e.clientX - dragStart.x) / graphZoom, dy = (e.clientY - dragStart.y) / graphZoom;
+        if (Math.abs(e.clientX - dragStart.x) > 3 || Math.abs(e.clientY - dragStart.y) > 3) draggedNode.dragMoved = true;
+        draggedNode.x += dx; draggedNode.y += dy; dragStart = { x: e.clientX, y: e.clientY }; renderGraph(); return;
+      }
+      if (!isPanning) return;
+      graphPan.x = e.clientX - dragStart.x; graphPan.y = e.clientY - dragStart.y; renderGraph();
+    });
+    window.addEventListener('mouseup', () => { draggedNode = null; isPanning = false; });
+    function zoomGraph(f) { graphZoom = Math.max(0.35, Math.min(3.0, graphZoom * f)); renderGraph(); }
+    function resetGraphView(redraw = true) { graphZoom = 1.0; graphPan = { x: 0, y: 0 }; if (redraw) renderGraph(); }
+
+    // BLAST RADIUS
     function setBlastMode(mode) {
       blastMode = mode;
       document.getElementById('sim-mode-db').className = mode === 'db' ? 'btn btn-primary' : 'btn btn-outline';
       document.getElementById('sim-mode-custom').className = mode === 'custom' ? 'btn btn-primary' : 'btn btn-outline';
       document.getElementById('blast-db-controls').style.display = mode === 'db' ? 'block' : 'none';
       document.getElementById('blast-custom-controls').style.display = mode === 'custom' ? 'block' : 'none';
-      document.getElementById('blast-algo-group').style.display = mode === 'db' ? 'block' : 'none';
-      document.getElementById('compare-algo-btn').style.display = mode === 'db' ? 'inline-flex' : 'none';
     }
 
-    async function loadBlastTargets() {
-      try {
-        const [pkgRes, topoRes] = await Promise.all([
-          fetch('/api/v1/packages/search?page_size=100'),
-          fetch('/api/v1/graph/topology?ecosystem=all')
-        ]);
-        if (!pkgRes.ok) return;
-        const pkgData = await pkgRes.json();
-        const items = pkgData.items || [];
-
-        const select = document.getElementById('blast-target-select');
-        select.innerHTML = items.map(p =>
-          `<option value="${p.id}" data-name="${escapeHtml(p.name)}">${escapeHtml(p.name)} [${p.ecosystem} v${escapeHtml(p.latest_version || '?')}]</option>`
-        ).join('');
-
-        // Populate high-impact quick chips dynamically from live graph topology
-        if (topoRes.ok) {
-          const topo = await topoRes.json();
-          const topNodes = (topo.nodes || [])
-            .filter(n => (n.in_degree || 0) > 0)
-            .sort((a, b) => (b.in_degree || 0) - (a.in_degree || 0))
-            .slice(0, 6);
-
-          const chipsEl = document.getElementById('blast-quick-chips');
-          chipsEl.innerHTML = topNodes.map(n =>
-            `<button class="preset-pill" onclick="selectBlastTarget('${n.id}', '${escapeHtml(n.name)}')">${escapeHtml(n.name)} (${n.in_degree} deps)</button>`
-          ).join('');
-
-          const input = document.getElementById('blast-target-input');
-          if (!input.value && topNodes.length > 0) {
-            selectBlastTarget(topNodes[0].id, topNodes[0].name);
-          }
-        }
-      } catch (e) {
-        console.error('Failed to load blast targets:', e);
-      }
-    }
-
-    function selectBlastTarget(id, name) {
-      document.getElementById('blast-target-input').value = name;
-      if (id) document.getElementById('blast-target-select').value = id;
-      document.getElementById('blast-autocomplete').classList.remove('open');
-    }
-
-    function handleBlastSuggest(val) {
-      clearTimeout(blastDebounce);
-      blastDebounce = setTimeout(async () => {
-        const menu = document.getElementById('blast-autocomplete');
-        try {
-          const res = await fetch(`/api/v1/packages/suggest?q=${encodeURIComponent(val || '')}&ecosystem=pypi&limit=10`);
-          if (!res.ok) return;
-          const data = await res.json();
-          const list = data.suggestions || [];
-          if (!list.length) { menu.classList.remove('open'); return; }
-          menu.innerHTML = list.map(item => `
-            <div class="autocomplete-item" onclick="selectBlastTarget('${item.package_id || ''}', '${escapeHtml(item.name)}')">
-              <span><strong>${escapeHtml(item.name)}</strong> ${item.latest_version ? `<span style="color:var(--text-muted)">v${escapeHtml(item.latest_version)}</span>` : ''}</span>
-              <span class="badge ${item.in_graph ? 'badge-ok' : 'badge-vuln'}">${item.in_graph ? 'IN GRAPH' : 'PYPI'}</span>
-            </div>
-          `).join('');
-          menu.classList.add('open');
-        } catch {}
-      }, 180);
-    }
-
-    async function runBlastSimulation(explicitId = null, explicitName = null) {
-      if (!hasMinRole('analyst')) {
-        openAuthModal();
-        return;
-      }
-
+    async function runBlastSimulation() {
+      if (!hasPerm('graph:blast_radius')) { openAuthModal(); return; }
       const depth = parseInt(document.getElementById('blast-depth-slider').value, 10) || 6;
       const algo = document.getElementById('algo-select').value;
-      const resultsContainer = document.getElementById('blast-results-container');
-
-      resultsContainer.innerHTML = `<div style="text-align:center; padding:2rem; color:var(--accent-cyan); font-family:var(--font-mono);">[EXECUTING ${blastMode === 'custom' ? 'CUSTOM WHAT-IF' : algo.toUpperCase()} BLAST ANALYSIS...]</div>`;
+      const out = document.getElementById('blast-results-container');
+      out.innerHTML = `<div style="color:var(--accent-cyan); font-family:var(--font-mono);">Calculating version-aware blast radius...</div>`;
 
       try {
-        let blastData;
+        let data;
         if (blastMode === 'custom') {
-          const targetName = document.getElementById('custom-blast-target').value.trim();
-          const rawEdges = document.getElementById('custom-blast-edges').value.trim();
-          const includeEco = document.getElementById('custom-include-eco').checked;
-          if (!targetName) throw new Error('Enter a target component name');
-
-          const edges = rawEdges.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
-            const parts = line.split(/->|=>/);
-            if (parts.length !== 2) return null;
-            return { source: parts[0].trim(), target: parts[1].trim() };
+          const target = document.getElementById('custom-blast-target').value.trim();
+          const edges = document.getElementById('custom-blast-edges').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+            const p = l.split(/->|=>/);
+            return p.length === 2 ? { source: p[0].trim(), target: p[1].trim() } : null;
           }).filter(Boolean);
-
           const res = await fetch('/api/v1/graph/simulate-custom', {
-            method: 'POST',
-            headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-              target_package: targetName,
-              edges,
-              max_depth: depth,
-              include_ecosystem_graph: includeEco,
-              ecosystem: 'pypi'
-            })
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ target_package: target, edges, max_depth: depth, include_ecosystem_graph: document.getElementById('custom-include-eco').checked, ecosystem: 'pypi' })
           });
-          blastData = await res.json();
-          if (!res.ok) throw new Error(blastData.detail || 'Custom simulation failed');
+          data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Custom simulation failed');
         } else {
-          const typedName = (explicitName || document.getElementById('blast-target-input').value || '').trim();
-          const select = document.getElementById('blast-target-select');
-          let pkgId = explicitId;
-
-          if (!pkgId) {
-            const optMatch = Array.from(select.options).find(o => (o.dataset.name || '').toLowerCase() === typedName.toLowerCase());
-            if (optMatch) pkgId = optMatch.value;
-          }
-
-          if (!pkgId && typedName) {
-            const sRes = await fetch(`/api/v1/packages/search?query=${encodeURIComponent(typedName)}&page_size=20`);
-            const sData = await sRes.json();
-            const exact = (sData.items || []).find(p => p.name.toLowerCase() === typedName.toLowerCase());
-            if (exact) pkgId = exact.id;
-          }
-
-          if (!pkgId) {
-            resultsContainer.innerHTML = `
-              <div style="padding:1.5rem; background:rgba(245,158,11,0.08); border:1px solid var(--accent-amber); border-radius:8px; font-family:var(--font-mono); font-size:0.8rem;">
-                <div style="color:var(--accent-amber); font-weight:700; margin-bottom:0.5rem;">Package "${escapeHtml(typedName)}" is not yet in the local dependency graph</div>
-                <p style="color:var(--text-muted); margin-bottom:1rem;">Ingest it directly from PyPI to populate real dependency edges, or use <strong>CUSTOM WHAT-IF</strong> mode to test arbitrary graphs.</p>
-                <button class="btn btn-amber" onclick="ingestAndSimulate('${escapeHtml(typedName)}')">⚡ Ingest "${escapeHtml(typedName)}" from PyPI &amp; Simulate</button>
-              </div>
-            `;
-            return;
-          }
-
-          const bRes = await fetch(`/api/v1/graph/blast-radius/${pkgId}?max_depth=${depth}&algorithm=${algo}`, {
-            headers: authHeaders()
-          });
-          blastData = await bRes.json();
-          if (!bRes.ok) throw new Error(blastData.detail || 'Simulation failed');
+          const verId = document.getElementById('blast-version-select').value;
+          const res = await fetch(`/api/v1/graph/blast-radius/${verId}?max_depth=${depth}&algorithm=${algo}`, { headers: authHeaders() });
+          data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Simulation failed');
         }
 
-        renderBlastResults(blastData);
+        document.getElementById('algo-exec-time').innerText =
+          `ENGINE: ${data.algorithm.toUpperCase()} · TRAVERSAL ${data.execution_time_ms}ms (BUILD ${data.graph_build_ms || 0}ms)`;
+
+        const rows = (data.affected_packages || []).map(p =>
+          `<tr><td><strong>${escapeHtml(p.name)}${p.version ? `@${escapeHtml(p.version)}` : ''}</strong></td><td>DEPTH ${p.depth}</td><td>${escapeHtml(p.ecosystem)}</td></tr>`
+        ).join('');
+
+        out.innerHTML = `
+          <div style="font-family:var(--font-mono); font-size:0.78rem; margin-bottom:0.75rem;">TARGET: <strong style="color:var(--accent-cyan)">${escapeHtml(data.package_name)}${data.package_version ? `@${escapeHtml(data.package_version)}` : ''}</strong></div>
+          <div class="stats-strip" style="grid-template-columns:repeat(3,1fr);">
+            <div class="stat-box"><div class="stat-label">BLAST SCORE</div><div class="stat-value danger">${data.blast_radius_score}</div></div>
+            <div class="stat-box"><div class="stat-label">DIRECT DEPENDENTS</div><div class="stat-value warn">${data.direct_dependents_count}</div></div>
+            <div class="stat-box"><div class="stat-label">TRANSITIVE DEPENDENTS</div><div class="stat-value cyan">${data.transitive_dependents_count}</div></div>
+          </div>
+          <div class="table-container"><table><thead><tr><th>AFFECTED PACKAGE VERSION</th><th>DEPTH</th><th>ECOSYSTEM</th></tr></thead><tbody>${rows || '<tr><td colspan="3">No downstream dependents affected for this specific version.</td></tr>'}</tbody></table></div>
+        `;
       } catch (err) {
-        resultsContainer.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono); font-size:0.8rem;">Simulation failed: ${escapeHtml(err.message)}</div>`;
+        out.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono);">${escapeHtml(err.message)}</div>`;
       }
-    }
-
-    async function ingestAndSimulate(pkgName) {
-      const resultsContainer = document.getElementById('blast-results-container');
-      resultsContainer.innerHTML = `<div style="text-align:center; padding:2rem; color:var(--accent-amber); font-family:var(--font-mono);">[INGESTING "${escapeHtml(pkgName)}" FROM PYPI...]</div>`;
-      try {
-        const res = await fetch('/api/v1/ingestion/start', {
-          method: 'POST',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ package_name: pkgName, ecosystem: 'pypi' })
-        });
-        const job = await res.json();
-        if (!res.ok || job.status === 'failed') throw new Error(job.error_message || job.detail || 'Ingestion failed');
-        await loadBlastTargets();
-        await reloadGlobalGraph();
-        await runBlastSimulation(job.result_summary.package_id, job.result_summary.package_name);
-      } catch (err) {
-        resultsContainer.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono);">Ingestion error: ${escapeHtml(err.message)}</div>`;
-      }
-    }
-
-    function renderBlastResults(blastData) {
-      document.getElementById('algo-exec-time').innerText =
-        `ENGINE: ${(blastData.algorithm || 'bfs').toUpperCase()} · ${Number(blastData.execution_time_ms || 0).toFixed(2)}ms`;
-
-      const impacted = blastData.impacted_packages || blastData.affected_packages || [];
-      const rows = impacted.map(p => `
-        <tr>
-          <td><strong>${escapeHtml(p.name || p.package_name)}</strong></td>
-          <td><span class="badge ${p.depth === 1 ? 'badge-broken' : 'badge-vuln'}">DEPTH ${p.depth}</span></td>
-          <td>${escapeHtml(p.ecosystem || 'pypi')}</td>
-        </tr>
-      `).join('');
-
-      document.getElementById('blast-results-container').innerHTML = `
-        <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--text-muted); margin-bottom:0.75rem;">
-          TARGET: <strong style="color:var(--accent-cyan)">${escapeHtml(blastData.package_name)}</strong> · MAX REACHED DEPTH: <strong>${blastData.max_depth}</strong>
-        </div>
-        <div class="stats-strip" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 1rem;">
-          <div class="stat-box"><div class="stat-label">SYSTEMIC BLAST SCORE</div><div class="stat-value danger">${blastData.blast_radius_score}</div></div>
-          <div class="stat-box"><div class="stat-label">DIRECT SYSTEMS DOWN</div><div class="stat-value warn">${blastData.direct_dependents_count}</div></div>
-          <div class="stat-box"><div class="stat-label">TRANSITIVE IMPACTED</div><div class="stat-value cyan">${blastData.transitive_dependents_count}</div></div>
-        </div>
-        <div class="table-container">
-          <table>
-            <thead><tr><th>DOWNSTREAM PACKAGE / SERVICE</th><th>CASCADE LEVEL</th><th>ECOSYSTEM</th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="3">No downstream dependents found in graph for this target.</td></tr>'}</tbody>
-          </table>
-        </div>
-      `;
     }
 
     async function runTraversalComparison() {
-      if (!hasMinRole('analyst')) { openAuthModal(); return; }
-      const typedName = (document.getElementById('blast-target-input').value || '').trim();
-      const select = document.getElementById('blast-target-select');
-      const opt = Array.from(select.options).find(o => (o.dataset.name || '').toLowerCase() === typedName.toLowerCase()) || select.options[select.selectedIndex];
-      const pkgId = opt ? opt.value : '';
-      if (!pkgId) { alert('Select a package already in the database graph to benchmark BFS vs CTE.'); return; }
-
+      if (!hasPerm('graph:compare_traversal')) { openAuthModal(); return; }
+      const verId = document.getElementById('blast-version-select').value;
       const depth = parseInt(document.getElementById('blast-depth-slider').value, 10) || 6;
-      const res = await fetch(`/api/v1/graph/compare-traversal/${pkgId}?max_depth=${depth}`, { headers: authHeaders() });
-      const data = await res.json();
-      if (!res.ok) { alert(data.detail || 'Benchmark failed'); return; }
-
+      const res = await fetch(`/api/v1/graph/compare-traversal/${verId}?max_depth=${depth}`, { headers: authHeaders() });
+      const d = await res.json();
+      if (!res.ok) { alert(d.detail || 'Benchmark failed'); return; }
       document.getElementById('blast-results-container').innerHTML = `
-        <div class="stats-strip" style="grid-template-columns: repeat(3, 1fr);">
-          <div class="stat-box"><div class="stat-label">PYTHON BFS LATENCY</div><div class="stat-value cyan">${data.python_duration_ms} ms</div></div>
-          <div class="stat-box"><div class="stat-label">POSTGRES CTE LATENCY</div><div class="stat-value emerald">${data.sql_duration_ms} ms</div></div>
-          <div class="stat-box"><div class="stat-label">DISCOVERED PARITY</div><div class="stat-value ${data.results_match ? 'emerald' : 'danger'}">${data.results_match ? 'MATCH' : 'DIFF'} (${data.python_nodes_count})</div></div>
+        <div class="stats-strip" style="grid-template-columns:repeat(4,1fr);">
+          <div class="stat-box"><div class="stat-label">GRAPH BUILD</div><div class="stat-value">${d.graph_build_ms} ms</div></div>
+          <div class="stat-box"><div class="stat-label">PYTHON BFS</div><div class="stat-value cyan">${d.python_duration_ms} ms</div></div>
+          <div class="stat-box"><div class="stat-label">POSTGRES CTE</div><div class="stat-value emerald">${d.sql_duration_ms} ms</div></div>
+          <div class="stat-box"><div class="stat-label">PARITY</div><div class="stat-value ${d.results_match ? 'emerald' : 'danger'}">${d.results_match ? 'MATCH' : 'DIFF'} (${d.python_nodes_count})</div></div>
         </div>
-        <div style="padding:1rem; background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:6px; font-family:var(--font-mono); font-size:0.78rem; color:var(--text-muted);">
-          ${escapeHtml(data.comparison_notes)}
-        </div>
+        <div class="report-section"><p>${escapeHtml(d.comparison_notes)}</p></div>
       `;
     }
 
-    // =========================================================================
-    // TAB 4: OSV RADAR WITH LIVE AUTOCOMPLETE & VERSION RECOMMENDATIONS
-    // =========================================================================
-    function onOsvEcosystemChange() {
-      handleOsvSuggest(document.getElementById('osv-pkg-name').value);
-    }
-
+    // TAB 4: OSV RADAR
     function handleOsvSuggest(val) {
       clearTimeout(suggestDebounce);
       suggestDebounce = setTimeout(async () => {
-        const menu = document.getElementById('osv-autocomplete');
         const eco = document.getElementById('osv-eco-select').value === 'npm' ? 'npm' : 'pypi';
-        try {
-          const res = await fetch(`/api/v1/packages/suggest?q=${encodeURIComponent(val || '')}&ecosystem=${eco}&limit=10`);
-          if (!res.ok) return;
-          const data = await res.json();
-          osvSuggestions = data.suggestions || [];
-          osvSuggestIdx = -1;
-          renderOsvMenu(val);
-        } catch {}
+        const menu = document.getElementById('osv-autocomplete');
+        const res = await fetch(`/api/v1/packages/suggest?q=${encodeURIComponent(val || '')}&ecosystem=${eco}&limit=10`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = data.suggestions || [];
+        if (!list.length) { menu.classList.remove('open'); return; }
+        const ecoLabel = document.getElementById('osv-eco-select').value;
+        menu.innerHTML = list.map(s => `
+          <div class="autocomplete-item" onmousedown="pickOsvSuggestion('${escapeHtml(s.name)}', '${escapeHtml(s.latest_version || '')}', '${ecoLabel}')">
+            <span><strong>${escapeHtml(s.name)}</strong></span>
+            <span class="badge ${s.in_graph ? 'badge-ok' : 'badge-cyan'}">${s.in_graph ? 'IN GRAPH' : 'REGISTRY'}</span>
+          </div>
+        `).join('');
+        menu.classList.add('open');
       }, 150);
     }
 
-    function renderOsvMenu(query) {
-      const menu = document.getElementById('osv-autocomplete');
-      if (!osvSuggestions.length) { menu.classList.remove('open'); return; }
-      const ecoLabel = document.getElementById('osv-eco-select').value;
-      menu.innerHTML = osvSuggestions.map((s, idx) => `
-        <div class="autocomplete-item ${idx === osvSuggestIdx ? 'active' : ''}" onmousedown="pickOsvSuggestion('${escapeHtml(s.name)}', '${escapeHtml(s.latest_version || '')}', '${ecoLabel}')">
-          <div>
-            <strong>${escapeHtml(s.name)}</strong>
-            ${s.description ? `<div style="font-size:0.68rem; color:var(--text-muted); max-width:230px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(s.description)}</div>` : ''}
-          </div>
-          <div style="display:flex; gap:0.35rem; align-items:center;">
-            ${s.latest_version ? `<span style="color:var(--text-muted); font-size:0.7rem;">v${escapeHtml(s.latest_version)}</span>` : ''}
-            <span class="badge ${s.in_graph ? 'badge-ok' : 'badge-cyan'}">${s.in_graph ? 'IN GRAPH' : 'REGISTRY'}</span>
-          </div>
-        </div>
-      `).join('');
-      menu.classList.add('open');
-    }
-
-    function handleOsvKeydown(e) {
-      const menu = document.getElementById('osv-autocomplete');
-      if (!menu.classList.contains('open') || !osvSuggestions.length) return;
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        osvSuggestIdx = Math.min(osvSuggestions.length - 1, osvSuggestIdx + 1);
-        renderOsvMenu(e.target.value);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        osvSuggestIdx = Math.max(0, osvSuggestIdx - 1);
-        renderOsvMenu(e.target.value);
-      } else if (e.key === 'Enter' && osvSuggestIdx >= 0) {
-        e.preventDefault();
-        const chosen = osvSuggestions[osvSuggestIdx];
-        pickOsvSuggestion(chosen.name, chosen.latest_version || '', document.getElementById('osv-eco-select').value);
-      } else if (e.key === 'Escape') {
-        menu.classList.remove('open');
-      }
-    }
-
-    async function pickOsvSuggestion(name, version, ecoLabel) {
+    async function pickOsvSuggestion(name, ver, ecoLabel) {
       document.getElementById('osv-eco-select').value = ecoLabel;
       document.getElementById('osv-pkg-name').value = name;
-      if (version !== undefined) document.getElementById('osv-pkg-ver').value = version;
+      if (ver !== undefined) document.getElementById('osv-pkg-ver').value = ver;
       document.getElementById('osv-autocomplete').classList.remove('open');
-      await fetchOsvVersionSuggestions(name, ecoLabel);
+      const eco = ecoLabel.toLowerCase() === 'npm' ? 'npm' : 'pypi';
+      const res = await fetch(`/api/v1/packages/versions-lookup/${encodeURIComponent(name)}?ecosystem=${eco}&limit=25`);
+      if (res.ok) {
+        const d = await res.json();
+        document.getElementById('osv-version-datalist').innerHTML = (d.versions || []).map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+      }
     }
 
-    async function fetchOsvVersionSuggestions(name, ecoLabel) {
-      const dl = document.getElementById('osv-version-datalist');
-      try {
-        const eco = ecoLabel.toLowerCase() === 'npm' ? 'npm' : 'pypi';
-        const res = await fetch(`/api/v1/packages/versions-lookup/${encodeURIComponent(name)}?ecosystem=${eco}&limit=25`);
-        if (!res.ok) return;
-        const data = await res.json();
-        dl.innerHTML = (data.versions || []).map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
-      } catch {}
-    }
-
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest('.autocomplete-wrap')) {
-        document.querySelectorAll('.autocomplete-menu').forEach(m => m.classList.remove('open'));
-      }
-    });
-
-    async function queryOSVDirect(activeScan = false) {
-      if (activeScan && !hasMinRole('analyst')) {
-        openAuthModal();
-        return;
-      }
+    async function queryOSVDirect(active) {
+      if (active && !hasPerm('vulnerability:scan')) { openAuthModal(); return; }
       const pkg = document.getElementById('osv-pkg-name').value.trim();
       const ver = document.getElementById('osv-pkg-ver').value.trim();
-      const eco = document.getElementById('osv-eco-select').value || 'PyPI';
-      const container = document.getElementById('osv-results-container');
-      if (!pkg) return;
-
-      container.innerHTML = `<div style="color:var(--accent-cyan); font-family:var(--font-mono);">[QUERYING GOOGLE OSV ADVISORY REGISTRY...]</div>`;
-
+      const eco = document.getElementById('osv-eco-select').value;
+      const out = document.getElementById('osv-results-container');
+      out.innerHTML = `<div style="color:var(--accent-cyan); font-family:var(--font-mono);">Querying OSV...</div>`;
       try {
-        let res;
-        if (activeScan) {
-          res = await fetch('/api/v1/vulnerabilities/scan', {
-            method: 'POST',
-            headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ package_name: pkg, ecosystem: eco, version: ver || null })
-          });
-        } else {
-          let url = `/api/v1/vulnerabilities/package/${encodeURIComponent(pkg)}?ecosystem=${encodeURIComponent(eco)}`;
-          if (ver) url += `&version=${encodeURIComponent(ver)}`;
-          res = await fetch(url);
-        }
-
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'OSV lookup failed');
-
-        if (data.vulnerabilities_count === 0) {
-          container.innerHTML = `
-            <div style="padding:1.25rem; background:rgba(0,240,144,0.1); border:1px solid var(--accent-emerald); border-radius:6px; font-family:var(--font-mono); font-size:0.84rem; color:var(--accent-emerald);">
-              ✓ No known CVE or GHSA advisories reported for <strong>${escapeHtml(pkg)}</strong>${ver ? `@${escapeHtml(ver)}` : ''} (${escapeHtml(eco)}) in OSV.dev.
-            </div>
-          `;
+        const res = active
+          ? await fetch('/api/v1/vulnerabilities/scan', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ package_name: pkg, ecosystem: eco, version: ver || null }) })
+          : await fetch(`/api/v1/vulnerabilities/package/${encodeURIComponent(pkg)}?ecosystem=${encodeURIComponent(eco)}${ver ? `&version=${encodeURIComponent(ver)}` : ''}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'OSV query failed');
+        if (!d.vulnerabilities_count) {
+          out.innerHTML = `<div class="report-section" style="border-color:var(--accent-emerald);"><p>No matching advisories for <strong>${escapeHtml(pkg)}${ver ? `@${escapeHtml(ver)}` : ''}</strong>.</p></div>`;
           return;
         }
-
-        const cards = data.vulnerabilities.map(v => `
-          <div style="background:var(--bg-subtle); border:1px solid var(--border-accent); border-left:3px solid var(--accent-amber); padding:1rem; border-radius:6px; margin-bottom:0.75rem;">
-            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:0.4rem;">
-              <strong style="color:var(--accent-amber); font-family:var(--font-mono); font-size:0.85rem;">${escapeHtml(v.vuln_id)}</strong>
-              <span class="badge badge-vuln">${escapeHtml(v.severity)} // CVSS ${v.cvss_score || 'N/A'}</span>
-            </div>
-            <div style="font-size:0.8rem; color:var(--text-main); margin-bottom:0.5rem;">${escapeHtml(v.summary || 'No summary available.')}</div>
-            <div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--text-muted);">
-              Fixed in: <code style="color:var(--accent-emerald)">${escapeHtml((v.fixed_versions || []).join(', ') || 'N/A')}</code>
-            </div>
+        out.innerHTML = d.vulnerabilities.map(v => `
+          <div class="report-section" style="border-left:3px solid var(--accent-amber);">
+            <div style="display:flex; justify-content:space-between;"><strong>${escapeHtml(v.vuln_id)}</strong><span class="badge badge-vuln">${escapeHtml(v.severity)} (${v.cvss_score || 'N/A'})</span></div>
+            <p style="margin:0.35rem 0;">${escapeHtml(v.summary || 'No summary')}</p>
+            <div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--accent-emerald);">Fixed in: ${escapeHtml((v.fixed_versions || []).join(', ') || 'Unverified')}</div>
           </div>
         `).join('');
-
-        container.innerHTML = `
-          <div style="font-family:var(--font-mono); font-size:0.84rem; margin-bottom:1rem;">
-            FOUND <strong style="color:var(--accent-amber);">${data.vulnerabilities_count}</strong> ADVISORIES FOR <code>${escapeHtml(pkg)}</code>:
-          </div>
-          ${cards}
-        `;
       } catch (err) {
-        container.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono);">Error: ${escapeHtml(err.message)}</div>`;
+        out.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono);">${escapeHtml(err.message)}</div>`;
       }
     }
 
-    // =========================================================================
-    // TAB 5: ACCESS & ADMIN (RBAC + USER MANAGEMENT + REDIS CACHE)
-    // =========================================================================
+    // TAB 5: ASYNC INGESTION JOBS
+    async function queueIngestionJob() {
+      if (!hasPerm('ingestion:manage')) { openAuthModal(); return; }
+      const pkg = document.getElementById('ingest-pkg').value.trim();
+      const eco = document.getElementById('ingest-eco').value;
+      const max_depth = parseInt(document.getElementById('ingest-depth').value, 10);
+      if (!pkg) return;
+      const res = await fetch('/api/v1/ingestion/start', {
+        method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ package_name: pkg, ecosystem: eco, max_depth })
+      });
+      const d = await res.json();
+      if (!res.ok) { alert(d.detail || 'Failed to queue job'); return; }
+      document.getElementById('ingest-pkg').value = '';
+      await loadIngestionJobs();
+    }
+
+    async function loadIngestionJobs() {
+      const container = document.getElementById('ingestion-jobs-container');
+      if (!hasPerm('ingestion:read')) { container.innerText = 'Requires ingestion:read permission (Analyst+).'; return; }
+      const res = await fetch('/api/v1/ingestion/jobs?page_size=20', { headers: authHeaders() });
+      if (!res.ok) return;
+      const d = await res.json();
+      const canManage = hasPerm('ingestion:manage');
+      const rows = (d.items || []).map(j => `
+        <tr>
+          <td><strong>${escapeHtml(j.package_name || j.payload?.package_name)}</strong> (${escapeHtml(j.ecosystem)})</td>
+          <td><span class="badge ${j.status === 'succeeded' ? 'badge-ok' : (j.status === 'failed' || j.status === 'cancelled' ? 'badge-broken' : 'badge-vuln')}">${escapeHtml(j.status)}</span></td>
+          <td>${j.attempts}/${j.max_attempts}</td>
+          <td style="max-width:220px; word-break:break-word;">${escapeHtml(j.error_message || (j.result_summary ? `${j.result_summary.packages_processed || 1} pkg(s), ${j.result_summary.edges_created || 0} edges` : 'Waiting for worker...'))}</td>
+          <td>${canManage ? (['queued','retrying'].includes(j.status) ? `<button class="preset-pill" onclick="cancelJob('${j.id}')">Cancel</button>` : (['failed','cancelled'].includes(j.status) ? `<button class="preset-pill" onclick="retryJob('${j.id}')">Retry</button>` : '')) : ''}</td>
+        </tr>
+      `).join('');
+      container.innerHTML = `<div class="table-container"><table><thead><tr><th>PACKAGE</th><th>STATUS</th><th>ATTEMPTS</th><th>DETAILS</th><th>ACTION</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No ingestion jobs recorded yet.</td></tr>'}</tbody></table></div>`;
+
+      clearTimeout(jobsPollTimer);
+      if ((d.items || []).some(j => ['queued', 'running', 'retrying'].includes(j.status))) {
+        jobsPollTimer = setTimeout(loadIngestionJobs, 2500);
+      }
+    }
+
+    async function cancelJob(id) { await fetch(`/api/v1/ingestion/jobs/${id}/cancel`, { method: 'POST', headers: authHeaders() }); loadIngestionJobs(); }
+    async function retryJob(id) { await fetch(`/api/v1/ingestion/jobs/${id}/retry`, { method: 'POST', headers: authHeaders() }); loadIngestionJobs(); }
+
+    // TAB 6: ACCESS, RBAC, STEP-UP & AUDIT
     async function renderRbacTab() {
       await refreshPermissions();
-      const summaryEl = document.getElementById('rbac-summary-container');
       const role = getUserRole();
-
       const matrixRows = Object.entries(roleMatrix).map(([rName, perms]) => `
-        <tr style="${rName === role ? 'background:rgba(0,229,255,0.06);' : ''}">
+        <tr style="${rName === role ? 'background:rgba(34,211,238,0.06);' : ''}">
           <td><strong>${rName.toUpperCase()}</strong> ${rName === role ? '<span class="badge badge-cyan">YOU</span>' : ''}</td>
           <td>${perms.map(p => `<span class="badge badge-ok" style="margin:2px;">${escapeHtml(p)}</span>`).join(' ')}</td>
         </tr>
       `).join('');
-
-      summaryEl.innerHTML = `
-        <div style="margin-bottom:1rem; font-family:var(--font-mono); font-size:0.8rem;">
-          <div>ACTIVE IDENTITY: <strong style="color:var(--accent-cyan)">${escapeHtml(currentUser?.username || 'Anonymous Guest')}</strong></div>
-          <div>ACTIVE ROLE: <strong style="color:var(--accent-amber)">${role.toUpperCase()}</strong></div>
+      document.getElementById('rbac-summary-container').innerHTML = `
+        <div style="font-family:var(--font-mono); font-size:0.78rem; margin-bottom:0.85rem;">
+          USER: <strong style="color:var(--accent-cyan)">${escapeHtml(currentUser?.username || 'Guest')}</strong> ·
+          ROLE: <strong style="color:var(--accent-amber)">${escapeHtml(role.toUpperCase())}</strong>
         </div>
-        <div class="table-container">
-          <table>
-            <thead><tr><th>ROLE</th><th>AUTHORIZED CAPABILITIES</th></tr></thead>
-            <tbody>${matrixRows}</tbody>
-          </table>
-        </div>
+        <div class="table-container"><table><thead><tr><th>ROLE</th><th>DB-ENFORCED PERMISSIONS</th></tr></thead><tbody>${matrixRows}</tbody></table></div>
       `;
 
       const adminEl = document.getElementById('admin-panel-container');
-      if (!hasMinRole('admin')) {
-        adminEl.innerHTML = `
-          <div class="rbac-banner locked">
-            <span>🔒 User Governance &amp; Redis Cache Controls require the <strong>ADMIN</strong> role.</span>
-            <button class="btn btn-amber" onclick="openAuthModal()">Sign In as Admin</button>
-          </div>
-        `;
-        return;
-      }
-
-      try {
-        const [usersRes, cacheRes] = await Promise.all([
+      if (!hasPerm('user:manage')) {
+        adminEl.innerHTML = `<div class="rbac-banner locked"><span>Permission <code>user:manage</code> (Admin / Super Admin) required.</span><button class="btn btn-amber" onclick="openAuthModal()">Sign In</button></div>`;
+      } else {
+        const [uRes, cRes] = await Promise.all([
           fetch('/api/v1/auth/users', { headers: authHeaders() }),
-          fetch('/api/v1/admin/cache/stats', { headers: authHeaders() })
+          hasPerm('cache:manage') ? fetch('/api/v1/admin/cache/stats', { headers: authHeaders() }) : Promise.resolve(null),
         ]);
-        const users = usersRes.ok ? await usersRes.json() : [];
-        const cache = cacheRes.ok ? await cacheRes.json() : {};
+        const users = uRes.ok ? await uRes.json() : [];
+        const cache = cRes && cRes.ok ? await cRes.json() : {};
+        const canAssignAdmin = hasPerm('role:assign_admin');
 
         const userRows = users.map(u => `
           <tr>
             <td><strong>${escapeHtml(u.username)}</strong><div style="font-size:0.68rem;color:var(--text-muted)">${escapeHtml(u.email)}</div></td>
             <td>
-              <select class="form-select" style="padding:0.25rem; font-size:0.72rem;" onchange="adminSetRole('${u.id}', this.value)">
+              <select class="form-select" style="padding:0.25rem;" onchange="openStepUpForRole('${u.id}', '${escapeHtml(u.username)}', this.value, '${u.role}')">
                 <option value="user" ${u.role === 'user' ? 'selected' : ''}>user</option>
                 <option value="analyst" ${u.role === 'analyst' ? 'selected' : ''}>analyst</option>
-                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+                <option value="admin" ${u.role === 'admin' ? 'selected' : ''} ${!canAssignAdmin ? 'disabled' : ''}>admin</option>
+                <option value="super_admin" ${u.role === 'super_admin' ? 'selected' : ''} ${!canAssignAdmin ? 'disabled' : ''}>super_admin</option>
               </select>
             </td>
-            <td>
-              <button class="btn ${u.is_active ? 'btn-outline' : 'btn-danger'}" style="padding:0.2rem 0.5rem; font-size:0.68rem;" onclick="adminToggleStatus('${u.id}', ${!u.is_active})">
-                ${u.is_active ? 'ACTIVE' : 'DISABLED'}
-              </button>
-            </td>
+            <td><button class="btn ${u.is_active ? 'btn-outline' : 'btn-danger'}" style="padding:0.2rem 0.5rem; font-size:0.68rem;" onclick="adminToggleStatus('${u.id}', ${!u.is_active})">${u.is_active ? 'ACTIVE' : 'DISABLED'}</button></td>
           </tr>
         `).join('');
 
         adminEl.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem; background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:6px; margin-bottom:1rem; font-family:var(--font-mono); font-size:0.76rem; flex-wrap:wrap; gap:0.5rem;">
-            <div>CACHE BACKEND: <strong style="color:var(--accent-emerald)">${escapeHtml(cache.backend || 'unknown')}</strong> · KEYS: <strong>${cache.key_count ?? 0}</strong> · MEM: <strong>${escapeHtml(cache.used_memory_human || 'N/A')}</strong></div>
-            <button class="btn btn-danger" style="padding:0.3rem 0.65rem; font-size:0.72rem;" onclick="adminFlushCache()">Flush All Cache</button>
+          <div style="padding:0.7rem; background:var(--bg-subtle); border-radius:6px; margin-bottom:0.9rem; font-family:var(--font-mono); font-size:0.74rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <div>REDIS: <strong>${escapeHtml(cache.backend || 'N/A')}</strong> · HITS: <strong>${cache.hits ?? 0}</strong> / MISSES: <strong>${cache.misses ?? 0}</strong> (${Math.round((cache.hit_ratio || 0) * 100)}%) · KEYS: <strong>${cache.key_count ?? 0}</strong></div>
+            <button class="btn btn-danger" style="padding:0.25rem 0.6rem; font-size:0.7rem;" onclick="adminFlushCache()">Flush Cache</button>
           </div>
-          <div class="table-container">
-            <table>
-              <thead><tr><th>USER</th><th>ASSIGNED ROLE</th><th>STATUS</th></tr></thead>
-              <tbody>${userRows}</tbody>
-            </table>
-          </div>
+          <div class="table-container"><table><thead><tr><th>USER</th><th>ROLE (STEP-UP REQUIRED)</th><th>STATUS</th></tr></thead><tbody>${userRows}</tbody></table></div>
         `;
-      } catch (err) {
-        adminEl.innerHTML = `<div style="color:var(--accent-crimson); font-family:var(--font-mono);">Failed to load admin panel: ${escapeHtml(err.message)}</div>`;
+      }
+
+      const auditEl = document.getElementById('audit-logs-container');
+      if (!hasPerm('audit:read')) {
+        auditEl.innerText = 'Requires audit:read permission (Admin or Super Admin).';
+      } else {
+        const aRes = await fetch('/api/v1/admin/audit-logs?limit=30', { headers: authHeaders() });
+        if (aRes.ok) {
+          const logs = await aRes.json();
+          auditEl.innerHTML = logs.length
+            ? `<div class="table-container"><table><thead><tr><th>TIME</th><th>ACTOR</th><th>ACTION</th><th>TARGET</th><th>STATUS</th><th>DETAILS</th></tr></thead><tbody>${
+                logs.map(l => `<tr><td>${escapeHtml(new Date(l.created_at).toLocaleString())}</td><td>${escapeHtml(l.actor_username || '-')}</td><td><strong>${escapeHtml(l.action)}</strong></td><td>${escapeHtml(l.target_type)}:${escapeHtml(l.target_id || '')}</td><td><span class="badge ${l.status === 'success' ? 'badge-ok' : 'badge-broken'}">${escapeHtml(l.status)}</span></td><td><code>${escapeHtml(JSON.stringify(l.details || {}))}</code></td></tr>`).join('')
+              }</tbody></table></div>`
+            : 'No audit events recorded yet.';
+        }
       }
     }
 
-    async function adminSetRole(userId, newRole) {
-      const res = await fetch(`/api/v1/auth/users/${userId}/role`, {
-        method: 'PATCH',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ role: newRole })
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        alert(d.detail || 'Role update failed');
+    function openStepUpForRole(userId, username, newRole, oldRole) {
+      if (newRole === oldRole) return;
+      pendingRoleChange = { userId, username, newRole };
+      document.getElementById('stepup-target-label').innerText = `${username} (${oldRole} → ${newRole})`;
+      document.getElementById('stepup-password-input').value = '';
+      document.getElementById('stepup-error-msg').style.display = 'none';
+      document.getElementById('stepup-modal').classList.add('open');
+    }
+    function closeStepUpModal() { document.getElementById('stepup-modal').classList.remove('open'); renderRbacTab(); }
+
+    async function confirmStepUpRoleChange() {
+      if (!pendingRoleChange) return;
+      const pw = document.getElementById('stepup-password-input').value;
+      const errEl = document.getElementById('stepup-error-msg');
+      try {
+        const stepRes = await fetch('/api/v1/auth/step-up', {
+          method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ current_password: pw })
+        });
+        const stepData = await stepRes.json();
+        if (!stepRes.ok) throw new Error(stepData.detail || 'Step-up verification failed');
+
+        const roleRes = await fetch(`/api/v1/auth/users/${pendingRoleChange.userId}/role`, {
+          method: 'PATCH',
+          headers: authHeaders({ 'Content-Type': 'application/json', 'X-Step-Up-Token': stepData.step_up_token }),
+          body: JSON.stringify({ role: pendingRoleChange.newRole })
+        });
+        const roleData = await roleRes.json();
+        if (!roleRes.ok) throw new Error(roleData.detail || 'Role update failed');
+
+        pendingRoleChange = null;
+        document.getElementById('stepup-modal').classList.remove('open');
+        await renderRbacTab();
+      } catch (err) {
+        errEl.innerText = err.message;
+        errEl.style.display = 'block';
       }
-      renderRbacTab();
     }
 
     async function adminToggleStatus(userId, nextActive) {
       const res = await fetch(`/api/v1/auth/users/${userId}/status`, {
-        method: 'PATCH',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        method: 'PATCH', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ is_active: nextActive })
       });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        alert(d.detail || 'Status update failed');
-      }
+      if (!res.ok) { const d = await res.json().catch(() => ({})); alert(d.detail || 'Status update failed'); }
       renderRbacTab();
     }
 
     async function adminFlushCache() {
-      const res = await fetch('/api/v1/admin/cache/flush', {
-        method: 'POST',
-        headers: authHeaders()
-      });
-      if (res.ok) {
-        await checkBackendHealth();
-        await renderRbacTab();
-      }
+      await fetch('/api/v1/admin/cache/flush', { method: 'POST', headers: authHeaders() });
+      await checkBackendHealth();
+      await renderRbacTab();
     }
   </script>
 </body>

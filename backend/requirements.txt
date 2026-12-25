@@ -31,3 +31,4 @@ aiosqlite==0.20.0
 
 # Utilities
 python-multipart==0.0.20
+packaging>=24.0

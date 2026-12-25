@@ -6,6 +6,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.ingestion.pypi_client import PyPIPackageInfo
+from app.integrations.osv_client import OSVQueryResult
 
 
 @pytest.mark.asyncio
@@ -14,9 +15,23 @@ class TestProjectsAPI:
 
     @pytest.fixture(autouse=True)
     def mock_osv_batch(self):
+        async def _fake_batch(packages, ecosystem="PyPI"):
+            res = {}
+            for name, ver in packages:
+                qr = OSVQueryResult(
+                    package_name=name,
+                    ecosystem=ecosystem,
+                    version=ver,
+                    vulnerabilities=[],
+                    scan_complete=True,
+                )
+                res[f"{name.lower()}@{ver or ''}"] = qr
+                res[name.lower()] = qr
+            return res
+
         with patch(
-            "app.services.project_service.OSVClient.query_batch",
-            new=AsyncMock(return_value={}),
+            "app.services.project_service.OSVClient.query_batch_detailed",
+            new=AsyncMock(side_effect=_fake_batch),
         ):
             yield
 
@@ -81,23 +96,30 @@ class TestProjectsAPI:
         assert create_resp.status_code == 201
         project_id = create_resp.json()["id"]
 
-        # Owner can read project graph (includes transitive edges app-pkg -> service-pkg -> core-pkg)
+        # Owner can read project graph (includes transitive edges app-pkg@1.0.0 -> service-pkg@1.0.0 -> core-pkg@1.0.0)
         graph_resp = await client.get(f"/api/v1/projects/{project_id}/graph", headers=user_headers)
         assert graph_resp.status_code == 200
         graph_data = graph_resp.json()
         assert len(graph_data["nodes"]) >= 4  # Root + app-pkg + service-pkg + core-pkg
         assert any(n["is_root"] for n in graph_data["nodes"])
-        assert any(n["label"] == "core-pkg" for n in graph_data["nodes"])
+        assert any(n["package_name"] == "core-pkg" and n["version"] == "1.0.0" for n in graph_data["nodes"])
 
-        # Another standard user cannot read or delete owner's project
+        # Another standard user or analyst cannot read or delete owner's private project
         forbidden_read = await client.get(f"/api/v1/projects/{project_id}", headers=other_user_headers)
         assert forbidden_read.status_code == 403
         forbidden_del = await client.delete(f"/api/v1/projects/{project_id}", headers=other_user_headers)
         assert forbidden_del.status_code == 403
-
-        # Analyst can audit another user's project
         analyst_read = await client.get(f"/api/v1/projects/{project_id}", headers=analyst_headers)
-        assert analyst_read.status_code == 200
+        assert analyst_read.status_code == 403
+
+        # Owner can generate AI explanation & remediation report (deterministic fallback without AI_API_KEY)
+        ai_resp = await client.get(f"/api/v1/projects/{project_id}/ai-report", headers=user_headers)
+        assert ai_resp.status_code == 200
+        ai_data = ai_resp.json()
+        assert ai_data["is_ai_generated"] is False
+        assert ai_data["report_source"] == "deterministic_fallback"
+        assert "project_summary" in ai_data
+        assert len(ai_data["evidence_catalog"]) >= 1
 
     async def test_upload_file_endpoint(self, client: AsyncClient, user_headers):
         mock_meta = PyPIPackageInfo(

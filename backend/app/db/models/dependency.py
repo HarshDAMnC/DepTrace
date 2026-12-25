@@ -51,11 +51,26 @@ class DependencyDeclaration(Base):
         nullable=False,
         index=True,
     )
+    target_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID_TYPE,
+        ForeignKey("package_versions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     version_constraint: Mapped[str | None] = mapped_column(
         String(255), nullable=True
     )
     dependency_type: Mapped[str] = mapped_column(
         String(50), nullable=False, default="requires_dist"
+    )
+    environment_marker: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+    resolution_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="constraint_only"
+    )
+    resolution_source: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -64,25 +79,24 @@ class DependencyDeclaration(Base):
 
     # Relationships
     source_version: Mapped["PackageVersion"] = relationship(
-        back_populates="declared_dependencies"
+        foreign_keys=[source_version_id],
+        back_populates="declared_dependencies",
     )
     target_package: Mapped["Package"] = relationship(
         foreign_keys=[target_package_id]
     )
+    target_version: Mapped["PackageVersion | None"] = relationship(
+        foreign_keys=[target_version_id]
+    )
 
     __table_args__ = (
-        UniqueConstraint(
-            "source_version_id",
-            "target_package_id",
-            "dependency_type",
-            name="uq_dep_declarations_source_target_type",
-        ),
         Index(
             "ix_dep_declarations_source_target",
             "source_version_id",
             "target_package_id",
         ),
         Index("ix_dep_declarations_target_package_id", "target_package_id"),
+        Index("ix_dep_declarations_target_version_id", "target_version_id"),
     )
 
     def __repr__(self) -> str:

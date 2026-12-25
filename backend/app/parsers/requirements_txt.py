@@ -10,11 +10,13 @@ class ParsedRequirementItem:
     specifier: str
     is_dev: bool = False
     raw_line: str = ""
+    environment_marker: str | None = None
+    dependency_type: str = "runtime"
 
 
 # PEP 508 / requirements pattern
 REQ_PATTERN = re.compile(
-    r"^\s*([A-Za-z0-9_.\-]+)\s*([=><~^!].*?)?(?:\s*;.*)?$",
+    r"^\s*([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?\s*([=><~^!].*?)?(?:\s*;\s*(.*))?$",
     re.IGNORECASE,
 )
 
@@ -43,12 +45,15 @@ def parse_requirements_txt(content: str) -> list[ParsedRequirementItem]:
         if match:
             pkg_name = match.group(1).lower().replace("_", "-")
             spec = (match.group(2) or "").strip()
+            marker = (match.group(3) or "").strip() or None
             items.append(
                 ParsedRequirementItem(
                     name=pkg_name,
                     specifier=spec,
                     is_dev=False,
                     raw_line=line,
+                    environment_marker=marker,
+                    dependency_type="runtime",
                 )
             )
 

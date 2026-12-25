@@ -1,28 +1,23 @@
-"""Strongly Connected Components (Tarjan's algorithm) and DAG condensation."""
+"""Iterative Tarjan's Strongly Connected Components and DAG condensation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from app.graph.adjacency_list import DependencyGraph, NodeId
 
 
 @dataclass
 class CondensedNode:
-    """Represents a component (one or more packages) in a condensed DAG."""
+    """Represents a component (one or more package versions) in a condensed DAG."""
 
     component_id: int
     members: list[NodeId]
-    is_cyclic: bool  # True if component contains > 1 node or has a self-loop
+    is_cyclic: bool
 
 
 class TarjanSCC:
-    """Tarjan's Strongly Connected Components algorithm.
-
-    Runs in linear time O(V + E) using DFS discovery indices, low-link values,
-    and an evaluation stack.
-    """
+    """Iterative Tarjan's Strongly Connected Components algorithm in O(V + E)."""
 
     def __init__(self, graph: DependencyGraph) -> None:
         self.graph = graph
@@ -34,7 +29,7 @@ class TarjanSCC:
         self.sccs: list[list[NodeId]] = []
 
     def compute_sccs(self) -> list[list[NodeId]]:
-        """Compute all strongly connected components."""
+        """Compute all strongly connected components iteratively."""
         self.index = 0
         self.indices.clear()
         self.low_links.clear()
@@ -42,48 +37,61 @@ class TarjanSCC:
         self.stack.clear()
         self.sccs.clear()
 
-        for node in self.graph.nodes:
-            if node not in self.indices:
-                self._strong_connect(node)
+        for root in self.graph.nodes:
+            if root in self.indices:
+                continue
+
+            call_stack: list[tuple[NodeId, list[NodeId], int]] = []
+            self.indices[root] = self.index
+            self.low_links[root] = self.index
+            self.index += 1
+            self.stack.append(root)
+            self.on_stack[root] = True
+            call_stack.append((root, self.graph.get_dependencies(root), 0))
+
+            while call_stack:
+                node, neighbors, idx = call_stack[-1]
+                if idx < len(neighbors):
+                    call_stack[-1] = (node, neighbors, idx + 1)
+                    neighbor = neighbors[idx]
+                    if neighbor not in self.indices:
+                        self.indices[neighbor] = self.index
+                        self.low_links[neighbor] = self.index
+                        self.index += 1
+                        self.stack.append(neighbor)
+                        self.on_stack[neighbor] = True
+                        call_stack.append(
+                            (neighbor, self.graph.get_dependencies(neighbor), 0)
+                        )
+                    elif self.on_stack.get(neighbor, False):
+                        self.low_links[node] = min(
+                            self.low_links[node], self.indices[neighbor]
+                        )
+                else:
+                    call_stack.pop()
+                    if call_stack:
+                        parent = call_stack[-1][0]
+                        self.low_links[parent] = min(
+                            self.low_links[parent], self.low_links[node]
+                        )
+
+                    if self.low_links[node] == self.indices[node]:
+                        current_scc: list[NodeId] = []
+                        while True:
+                            w = self.stack.pop()
+                            self.on_stack[w] = False
+                            current_scc.append(w)
+                            if w == node:
+                                break
+                        self.sccs.append(current_scc)
 
         return self.sccs
 
-    def _strong_connect(self, node: NodeId) -> None:
-        self.indices[node] = self.index
-        self.low_links[node] = self.index
-        self.index += 1
-        self.stack.append(node)
-        self.on_stack[node] = True
 
-        for neighbor in self.graph.get_dependencies(node):
-            if neighbor not in self.indices:
-                # Neighbor has not yet been visited; recurse
-                self._strong_connect(neighbor)
-                self.low_links[node] = min(self.low_links[node], self.low_links[neighbor])
-            elif self.on_stack.get(neighbor, False):
-                # Neighbor is on stack and hence in the current SCC
-                self.low_links[node] = min(self.low_links[node], self.indices[neighbor])
-
-        # If node is a root node of an SCC, pop stack and generate SCC
-        if self.low_links[node] == self.indices[node]:
-            current_scc: list[NodeId] = []
-            while True:
-                w = self.stack.pop()
-                self.on_stack[w] = False
-                current_scc.append(w)
-                if w == node:
-                    break
-            self.sccs.append(current_scc)
-
-
-def condense_dag(graph: DependencyGraph) -> tuple[DependencyGraph, dict[NodeId, int], list[CondensedNode]]:
-    """Condense all Strongly Connected Components into an acyclic quotient DAG.
-
-    Returns
-    -------
-    tuple:
-        (condensed_graph, node_to_component_map, list_of_condensed_nodes)
-    """
+def condense_dag(
+    graph: DependencyGraph,
+) -> tuple[DependencyGraph, dict[NodeId, int], list[CondensedNode]]:
+    """Condense all Strongly Connected Components into an acyclic quotient DAG."""
     tarjan = TarjanSCC(graph)
     sccs = tarjan.compute_sccs()
 
@@ -92,10 +100,8 @@ def condense_dag(graph: DependencyGraph) -> tuple[DependencyGraph, dict[NodeId, 
     condensed_graph = DependencyGraph()
 
     for comp_id, members in enumerate(sccs):
-        # A component is cyclic if it has > 1 member, or a single member with a self-loop
         is_cyclic = len(members) > 1
         if not is_cyclic and members:
-            # check self-loop
             single = members[0]
             if single in graph.get_dependencies(single):
                 is_cyclic = True
@@ -104,12 +110,13 @@ def condense_dag(graph: DependencyGraph) -> tuple[DependencyGraph, dict[NodeId, 
         condensed_nodes.append(cnode)
 
         comp_label = f"SCC-{comp_id}:" + ",".join(str(m) for m in members[:3])
-        condensed_graph.add_node(comp_id, label=comp_label, members=members, is_cyclic=is_cyclic)
+        condensed_graph.add_node(
+            comp_id, label=comp_label, members=members, is_cyclic=is_cyclic
+        )
 
         for m in members:
             node_to_comp[m] = comp_id
 
-    # Add edges between distinct components in the condensed DAG
     for source in graph.nodes:
         source_comp = node_to_comp[source]
         for target in graph.get_dependencies(source):

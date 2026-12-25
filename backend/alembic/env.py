@@ -24,14 +24,7 @@ target_metadata = Base.metadata
 
 
 def get_url():
-    settings = get_settings()
-    url = getattr(settings, "DATABASE_URL_SYNC", None)
-    if not url:
-        url = settings.DATABASE_URL
-        # Replace asyncpg with psycopg2 for sync migrations if needed
-        if "postgresql+asyncpg://" in url:
-            url = url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
-    return url
+    return get_settings().sync_database_url()
 
 
 def run_migrations_offline() -> None:

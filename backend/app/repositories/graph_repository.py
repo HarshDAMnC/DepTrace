@@ -1,4 +1,4 @@
-"""Repository for database-level graph operations and PostgreSQL Recursive CTEs."""
+"""Repository for database-level version-aware graph construction and Recursive CTEs."""
 
 from __future__ import annotations
 
@@ -8,371 +8,384 @@ from uuid import UUID
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.db.models.dependency import DependencyDeclaration
+from app.db.models.governance import GraphRevision
 from app.db.models.package import Package, PackageVersion
 from app.graph.adjacency_list import DependencyGraph
 from app.graph.blast_radius import calculate_blast_radius
+from app.parsers.version_resolver import resolve_dependency_version
 from app.repositories.package_repository import PackageRepository
 
 logger = logging.getLogger(__name__)
 
 
 class GraphRepository:
-    """Executes high-performance graph queries using PostgreSQL Recursive CTEs."""
+    """Builds version-aware dependency graphs and runs version-level Recursive CTEs."""
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.package_repo = PackageRepository(db)
 
+    async def get_graph_revision(self, ecosystem: str = "pypi") -> int:
+        """Return current monotonic revision for an ecosystem (default 1)."""
+        eco = ecosystem.lower()
+        if eco == "all":
+            res = await self.db.execute(select(GraphRevision))
+            revs = res.scalars().all()
+            return sum(r.revision for r in revs) or 1
+        res = await self.db.execute(
+            select(GraphRevision).where(GraphRevision.ecosystem == eco)
+        )
+        row = res.scalar_one_or_none()
+        return row.revision if row else 1
+
+    async def bump_graph_revision(self, ecosystem: str = "pypi") -> int:
+        """Increment ecosystem graph revision after ingestion or edge updates."""
+        eco = ecosystem.lower()
+        res = await self.db.execute(
+            select(GraphRevision).where(GraphRevision.ecosystem == eco)
+        )
+        row = res.scalar_one_or_none()
+        if row is None:
+            row = GraphRevision(ecosystem=eco, revision=2)
+            self.db.add(row)
+        else:
+            row.revision += 1
+        await self.db.flush()
+        return row.revision
+
+    async def resolve_version_node_id(self, identifier: UUID) -> tuple[UUID | None, str | None]:
+        """Resolve either a PackageVersion.id or a Package.id to a PackageVersion.id + ecosystem."""
+        pv_res = await self.db.execute(
+            select(PackageVersion, Package.ecosystem)
+            .join(Package, PackageVersion.package_id == Package.id)
+            .where(PackageVersion.id == identifier)
+        )
+        pv_row = pv_res.first()
+        if pv_row:
+            return pv_row[0].id, pv_row[1]
+
+        # Fall back to Package.id -> latest_version or newest created PackageVersion
+        pkg_res = await self.db.execute(select(Package).where(Package.id == identifier))
+        pkg = pkg_res.scalar_one_or_none()
+        if not pkg:
+            return None, None
+
+        vers_res = await self.db.execute(
+            select(PackageVersion)
+            .where(PackageVersion.package_id == pkg.id)
+            .order_by(PackageVersion.created_at.desc())
+        )
+        versions = list(vers_res.scalars().all())
+        if not versions:
+            return None, pkg.ecosystem
+        if pkg.latest_version:
+            for v in versions:
+                if v.version == pkg.latest_version:
+                    return v.id, pkg.ecosystem
+        return versions[0].id, pkg.ecosystem
+
     async def build_in_memory_graph(
         self, ecosystem: str | None = None
     ) -> DependencyGraph:
-        """Build a full or ecosystem-filtered in-memory DependencyGraph from the database."""
+        """Build a version-aware DependencyGraph where nodes are exact PackageVersion IDs.
+
+        Avoids collapsing distinct releases (e.g. fastapi@0.100.0 vs fastapi@0.115.0)
+        into one generic package node and preserves multi-edges.
+        """
         graph = DependencyGraph()
 
-        # 1. Fetch all packages using ORM (ensures consistent UUID types)
+        # 1. Load packages + versions in two scoped queries (no N+1)
         pkg_stmt = select(Package)
-        if ecosystem:
-            pkg_stmt = pkg_stmt.where(Package.ecosystem == ecosystem)
-        pkg_result = await self.db.execute(pkg_stmt)
-        packages = pkg_result.scalars().all()
+        if ecosystem and ecosystem.lower() != "all":
+            pkg_stmt = pkg_stmt.where(Package.ecosystem == ecosystem.lower())
+        pkg_rows = (await self.db.execute(pkg_stmt)).scalars().all()
+        pkg_map: dict[UUID, Package] = {p.id: p for p in pkg_rows}
 
-        for pkg in packages:
+        if not pkg_map:
+            return graph
+
+        ver_stmt = select(PackageVersion).where(
+            PackageVersion.package_id.in_(list(pkg_map.keys()))
+        )
+        ver_rows = (await self.db.execute(ver_stmt)).scalars().all()
+
+        # Map package_id -> {version_str: PackageVersion}
+        pkg_versions_by_pkg: dict[UUID, dict[str, PackageVersion]] = {}
+        ver_map: dict[UUID, PackageVersion] = {}
+
+        for pv in ver_rows:
+            pkg = pkg_map.get(pv.package_id)
+            if not pkg:
+                continue
+            ver_map[pv.id] = pv
+            pkg_versions_by_pkg.setdefault(pkg.id, {})[pv.version] = pv
             graph.add_node(
-                pkg.id,
+                pv.id,
+                package_id=str(pkg.id),
+                version_id=str(pv.id),
                 name=pkg.name,
+                version=pv.version,
+                label=f"{pkg.name}@{pv.version}",
                 ecosystem=pkg.ecosystem,
                 latest_version=pkg.latest_version,
+                resolution_status="resolved",
+                resolution_source="registry_metadata",
             )
 
-        # 2. Fetch all dependency declaration edges
-        decl_stmt = (
-            select(DependencyDeclaration)
-            .options(selectinload(DependencyDeclaration.source_version))
+        # 2. Load scoped dependency declarations originating from versions in this scope
+        decl_stmt = select(DependencyDeclaration).where(
+            DependencyDeclaration.source_version_id.in_(list(ver_map.keys()))
         )
-        decl_result = await self.db.execute(decl_stmt)
-        declarations = decl_result.scalars().all()
+        declarations = (await self.db.execute(decl_stmt)).scalars().all()
 
         for decl in declarations:
-            if decl.source_version:
-                src_pkg_id = decl.source_version.package_id
-                tgt_pkg_id = decl.target_package_id
-                if ecosystem and (src_pkg_id not in graph.nodes or tgt_pkg_id not in graph.nodes):
-                    continue
-                graph.add_edge(
-                    source_id=src_pkg_id,
-                    target_id=tgt_pkg_id,
-                    version_constraint=decl.version_constraint,
-                    dependency_type=decl.dependency_type,
+            src_pv = ver_map.get(decl.source_version_id)
+            tgt_pkg = pkg_map.get(decl.target_package_id)
+            if not src_pv or not tgt_pkg:
+                continue
+
+            tgt_node_id: UUID | str | None = decl.target_version_id
+            edge_status = decl.resolution_status or "resolved"
+            edge_source = decl.resolution_source
+
+            if tgt_node_id and tgt_node_id in graph.nodes:
+                pass
+            else:
+                # Infer target version within available versions if target_version_id wasn't persisted yet
+                cand_versions = pkg_versions_by_pkg.get(tgt_pkg.id, {})
+                outcome = resolve_dependency_version(
+                    constraint=decl.version_constraint,
+                    available_versions=cand_versions.keys(),
+                    ecosystem=tgt_pkg.ecosystem,
                 )
+                if outcome.resolved_version and outcome.resolved_version in cand_versions:
+                    tgt_node_id = cand_versions[outcome.resolved_version].id
+                    edge_status = outcome.resolution_status
+                    edge_source = outcome.resolution_source
+                else:
+                    # Keep unresolved/constraint-only target visible without fabricating a version
+                    tgt_node_id = f"unresolved:{tgt_pkg.ecosystem}:{tgt_pkg.name}:{decl.version_constraint or '*'}"
+                    edge_status = outcome.resolution_status
+                    edge_source = outcome.resolution_source
+                    graph.add_node(
+                        tgt_node_id,
+                        package_id=str(tgt_pkg.id),
+                        version_id=None,
+                        name=tgt_pkg.name,
+                        version=None,
+                        label=f"{tgt_pkg.name} ({decl.version_constraint or 'unresolved'})",
+                        ecosystem=tgt_pkg.ecosystem,
+                        latest_version=tgt_pkg.latest_version,
+                        resolution_status=edge_status,
+                        resolution_source=edge_source,
+                        is_unresolved=True,
+                    )
+
+            graph.add_edge(
+                source_id=src_pv.id,
+                target_id=tgt_node_id,
+                version_constraint=decl.version_constraint,
+                dependency_type=decl.dependency_type,
+                environment_marker=decl.environment_marker,
+                resolution_status=edge_status,
+                resolution_source=edge_source,
+            )
 
         return graph
 
-    async def traverse_dependencies_cte(
-        self, package_id: UUID, max_depth: int = 10
+    async def traverse_dependents_cte(
+        self, version_id: UUID, max_depth: int = 10
     ) -> list[dict]:
-        """PostgreSQL Recursive CTE for forward dependency traversal.
+        """Version-aware reverse Recursive CTE (Blast Radius) over PackageVersion nodes.
 
-        Finds all packages that `package_id` depends on directly or transitively.
-        Uses ARRAY-based cycle detection: ``NOT (dd.target_package_id = ANY(dt.path))``.
+        Traverses `dependency_declarations.target_version_id -> source_version_id`.
         """
         cte_query_pg = text(
             """
-            WITH RECURSIVE dep_tree AS (
-                -- Anchor member: direct dependencies of any version of package_id
-                SELECT 
-                    dd.target_package_id as package_id,
-                    p.name as package_name,
-                    p.ecosystem as ecosystem,
-                    1 as depth,
-                    ARRAY[dd.target_package_id] as path,
-                    dd.version_constraint
-                FROM dependency_declarations dd
-                JOIN package_versions pv ON dd.source_version_id = pv.id
-                JOIN packages p ON dd.target_package_id = p.id
-                WHERE pv.package_id = :start_pkg_id
-
-                UNION ALL
-
-                -- Recursive member: dependencies of dependencies
-                SELECT 
-                    dd2.target_package_id as package_id,
-                    p2.name as package_name,
-                    p2.ecosystem as ecosystem,
-                    dt.depth + 1 as depth,
-                    dt.path || dd2.target_package_id as path,
-                    dd2.version_constraint
-                FROM dependency_declarations dd2
-                JOIN package_versions pv2 ON dd2.source_version_id = pv2.id
-                JOIN packages p2 ON dd2.target_package_id = p2.id
-                JOIN dep_tree dt ON pv2.package_id = dt.package_id
-                WHERE NOT (dd2.target_package_id = ANY(dt.path)) -- Cycle prevention!
-                  AND dt.depth < :max_depth
-            )
-            SELECT DISTINCT ON (package_id) 
-                package_id, 
-                package_name, 
-                ecosystem, 
-                depth, 
-                path, 
-                version_constraint
-            FROM dep_tree
-            ORDER BY package_id, depth ASC;
-            """
-        )
-
-        cte_query_sqlite = text(
-            """
-            WITH RECURSIVE dep_tree AS (
-                SELECT 
-                    dd.target_package_id as package_id,
-                    p.name as package_name,
-                    p.ecosystem as ecosystem,
-                    1 as depth,
-                    ',' || CAST(dd.target_package_id AS TEXT) || ',' as path,
-                    dd.version_constraint
-                FROM dependency_declarations dd
-                JOIN package_versions pv ON dd.source_version_id = pv.id
-                JOIN packages p ON dd.target_package_id = p.id
-                WHERE pv.package_id = :start_pkg_id
-
-                UNION ALL
-
-                SELECT 
-                    dd2.target_package_id as package_id,
-                    p2.name as package_name,
-                    p2.ecosystem as ecosystem,
-                    dt.depth + 1 as depth,
-                    dt.path || CAST(dd2.target_package_id AS TEXT) || ',' as path,
-                    dd2.version_constraint
-                FROM dependency_declarations dd2
-                JOIN package_versions pv2 ON dd2.source_version_id = pv2.id
-                JOIN packages p2 ON dd2.target_package_id = p2.id
-                JOIN dep_tree dt ON pv2.package_id = dt.package_id
-                WHERE dt.path NOT LIKE ('%,' || CAST(dd2.target_package_id AS TEXT) || ',%')
-                  AND dt.depth < :max_depth
-            )
-            SELECT package_id, package_name, ecosystem, MIN(depth) as depth, version_constraint
-            FROM dep_tree
-            GROUP BY package_id;
-            """
-        )
-
-        try:
-            result = await self.db.execute(
-                cte_query_pg, {"start_pkg_id": package_id, "max_depth": max_depth}
-            )
-            rows = result.fetchall()
-            return [
-                {
-                    "package_id": str(r.package_id),
-                    "package_name": r.package_name,
-                    "ecosystem": r.ecosystem,
-                    "depth": r.depth,
-                    "path": [str(pid) for pid in r.path] if getattr(r, "path", None) else [],
-                    "version_constraint": r.version_constraint,
-                }
-                for r in rows
-            ]
-        except Exception:
-            # Fallback to SQLite CTE
-            try:
-                result = await self.db.execute(
-                    cte_query_sqlite, {"start_pkg_id": package_id, "max_depth": max_depth}
-                )
-                rows = result.fetchall()
-                return [
-                    {
-                        "package_id": str(r.package_id),
-                        "package_name": r.package_name,
-                        "ecosystem": r.ecosystem,
-                        "depth": r.depth,
-                        "path": [],
-                        "version_constraint": r.version_constraint,
-                    }
-                    for r in rows
-                ]
-            except Exception as e2:
-                logger.warning("Recursive CTE fallback error: %s", e2)
-                g = await self.build_in_memory_graph()
-                from app.graph.traversal import bfs_traversal
-                bfs = bfs_traversal(g, package_id, max_depth=max_depth, reverse=False)
-                return [
-                    {
-                        "package_id": str(nid),
-                        "package_name": g.get_node_data(nid).get("name", str(nid)),
-                        "ecosystem": g.get_node_data(nid).get("ecosystem", "pypi"),
-                        "depth": bfs["node_depths"].get(nid, 0),
-                        "path": [],
-                        "version_constraint": None,
-                    }
-                    for nid in bfs["visited_nodes"]
-                    if nid != package_id
-                ]
-
-    async def traverse_dependents_cte(
-        self, package_id: UUID, max_depth: int = 10
-    ) -> list[dict]:
-        """PostgreSQL / SQLite Recursive CTE for reverse traversal (Blast Radius).
-
-        Finds all packages that depend on `package_id` directly or transitively.
-        """
-        cte_query = text(
-            """
             WITH RECURSIVE blast_tree AS (
-                -- Anchor member: packages whose versions directly declare package_id as dependency
-                SELECT 
-                    pv.package_id as dependent_package_id,
-                    p.name as package_name,
-                    p.ecosystem as ecosystem,
-                    1 as depth,
-                    ARRAY[pv.package_id] as path
+                SELECT
+                    dd.source_version_id AS version_id,
+                    p.id AS package_id,
+                    p.name AS package_name,
+                    pv.version AS version,
+                    p.ecosystem AS ecosystem,
+                    1 AS depth,
+                    ARRAY[dd.source_version_id] AS path
                 FROM dependency_declarations dd
                 JOIN package_versions pv ON dd.source_version_id = pv.id
                 JOIN packages p ON pv.package_id = p.id
-                WHERE dd.target_package_id = :target_pkg_id
+                WHERE dd.target_version_id = :target_ver_id
 
                 UNION ALL
 
-                -- Recursive member: packages that depend on the dependents
-                SELECT 
-                    pv2.package_id as dependent_package_id,
-                    p2.name as package_name,
-                    p2.ecosystem as ecosystem,
-                    bt.depth + 1 as depth,
-                    bt.path || pv2.package_id as path
+                SELECT
+                    dd2.source_version_id AS version_id,
+                    p2.id AS package_id,
+                    p2.name AS package_name,
+                    pv2.version AS version,
+                    p2.ecosystem AS ecosystem,
+                    bt.depth + 1 AS depth,
+                    bt.path || dd2.source_version_id AS path
                 FROM dependency_declarations dd2
                 JOIN package_versions pv2 ON dd2.source_version_id = pv2.id
                 JOIN packages p2 ON pv2.package_id = p2.id
-                JOIN blast_tree bt ON dd2.target_package_id = bt.dependent_package_id
-                WHERE NOT (pv2.package_id = ANY(bt.path)) -- Cycle prevention!
+                JOIN blast_tree bt ON dd2.target_version_id = bt.version_id
+                WHERE NOT (dd2.source_version_id = ANY(bt.path))
                   AND bt.depth < :max_depth
             )
-            SELECT DISTINCT ON (dependent_package_id) 
-                dependent_package_id as package_id, 
-                package_name, 
-                ecosystem, 
-                depth, 
+            SELECT DISTINCT ON (version_id)
+                version_id,
+                package_id,
+                package_name,
+                version,
+                ecosystem,
+                depth,
                 path
             FROM blast_tree
-            ORDER BY dependent_package_id, depth ASC;
+            ORDER BY version_id, depth ASC;
             """
         )
 
         cte_query_sqlite = text(
             """
             WITH RECURSIVE blast_tree AS (
-                SELECT 
-                    pv.package_id as dependent_package_id,
-                    p.name as package_name,
-                    p.ecosystem as ecosystem,
-                    1 as depth,
-                    ',' || CAST(pv.package_id AS TEXT) || ',' as path
+                SELECT
+                    dd.source_version_id AS version_id,
+                    p.id AS package_id,
+                    p.name AS package_name,
+                    pv.version AS version,
+                    p.ecosystem AS ecosystem,
+                    1 AS depth,
+                    ',' || CAST(dd.source_version_id AS TEXT) || ',' AS path
                 FROM dependency_declarations dd
                 JOIN package_versions pv ON dd.source_version_id = pv.id
                 JOIN packages p ON pv.package_id = p.id
-                WHERE dd.target_package_id = :target_pkg_id
+                WHERE dd.target_version_id = :target_ver_id
 
                 UNION ALL
 
-                SELECT 
-                    pv2.package_id as dependent_package_id,
-                    p2.name as package_name,
-                    p2.ecosystem as ecosystem,
-                    bt.depth + 1 as depth,
-                    bt.path || CAST(pv2.package_id AS TEXT) || ',' as path
+                SELECT
+                    dd2.source_version_id AS version_id,
+                    p2.id AS package_id,
+                    p2.name AS package_name,
+                    pv2.version AS version,
+                    p2.ecosystem AS ecosystem,
+                    bt.depth + 1 AS depth,
+                    bt.path || CAST(dd2.source_version_id AS TEXT) || ',' AS path
                 FROM dependency_declarations dd2
                 JOIN package_versions pv2 ON dd2.source_version_id = pv2.id
                 JOIN packages p2 ON pv2.package_id = p2.id
-                JOIN blast_tree bt ON dd2.target_package_id = bt.dependent_package_id
-                WHERE bt.path NOT LIKE ('%,' || CAST(pv2.package_id AS TEXT) || ',%')
+                JOIN blast_tree bt ON dd2.target_version_id = bt.version_id
+                WHERE bt.path NOT LIKE ('%,' || CAST(dd2.source_version_id AS TEXT) || ',%')
                   AND bt.depth < :max_depth
             )
-            SELECT dependent_package_id as package_id, package_name, ecosystem, MIN(depth) as depth
+            SELECT version_id, package_id, package_name, version, ecosystem, MIN(depth) AS depth
             FROM blast_tree
-            GROUP BY dependent_package_id;
+            GROUP BY version_id;
             """
         )
 
         try:
             result = await self.db.execute(
-                cte_query, {"target_pkg_id": package_id, "max_depth": max_depth}
+                cte_query_pg, {"target_ver_id": version_id, "max_depth": max_depth}
             )
             rows = result.fetchall()
             return [
                 {
+                    "version_id": str(r.version_id),
                     "package_id": str(r.package_id),
                     "package_name": r.package_name,
+                    "version": r.version,
                     "ecosystem": r.ecosystem,
                     "depth": r.depth,
-                    "path": [str(pid) for pid in r.path] if getattr(r, "path", None) else [],
                 }
                 for r in rows
             ]
         except Exception:
             try:
                 result = await self.db.execute(
-                    cte_query_sqlite, {"target_pkg_id": package_id, "max_depth": max_depth}
+                    cte_query_sqlite, {"target_ver_id": version_id, "max_depth": max_depth}
                 )
                 rows = result.fetchall()
                 return [
                     {
+                        "version_id": str(r.version_id),
                         "package_id": str(r.package_id),
                         "package_name": r.package_name,
+                        "version": r.version,
                         "ecosystem": r.ecosystem,
                         "depth": r.depth,
-                        "path": [],
                     }
                     for r in rows
                 ]
-            except Exception as e2:
-                logger.warning("Reverse Recursive CTE failed: %s", e2)
-                # Fallback to in-memory graph
+            except Exception as exc:
+                logger.warning("Version-aware CTE fallback triggered: %s", exc)
                 g = await self.build_in_memory_graph()
-                from app.graph.traversal import bfs_traversal
-                bfs = bfs_traversal(g, package_id, max_depth=max_depth, reverse=True)
+                res = calculate_blast_radius(g, version_id, max_depth=max_depth)
                 return [
                     {
-                        "package_id": str(nid),
-                        "package_name": g.get_node_data(nid).get("name", str(nid)),
-                        "ecosystem": g.get_node_data(nid).get("ecosystem", "pypi"),
-                        "depth": bfs["node_depths"].get(nid, 0),
-                        "path": [],
+                        "version_id": str(item["id"]),
+                        "package_id": g.get_node_data(UUID(item["id"])).get("package_id", item["id"]),
+                        "package_name": item["name"],
+                        "version": item.get("version"),
+                        "ecosystem": item["ecosystem"],
+                        "depth": item["depth"],
                     }
-                    for nid in bfs["visited_nodes"]
-                    if nid != package_id
+                    for item in res.affected_packages
                 ]
 
     async def compare_traversal_performance(
-        self, package_id: UUID, max_depth: int = 10
+        self, identifier: UUID, max_depth: int = 10
     ) -> dict:
-        """Compare execution speed and node discovery between Python BFS and PostgreSQL CTE."""
-        # 1. Measure Python BFS
-        t0 = time.perf_counter()
-        g = await self.build_in_memory_graph()
-        python_res = calculate_blast_radius(g, package_id, max_depth=max_depth)
-        python_duration_ms = (time.perf_counter() - t0) * 1000
+        """Fair benchmark measuring graph load time separately from Python BFS vs SQL CTE."""
+        version_id, ecosystem = await self.resolve_version_node_id(identifier)
+        if not version_id:
+            return {
+                "package_id": str(identifier),
+                "package_name": str(identifier),
+                "graph_build_ms": 0.0,
+                "python_duration_ms": 0.0,
+                "sql_duration_ms": 0.0,
+                "python_nodes_count": 0,
+                "sql_nodes_count": 0,
+                "results_match": True,
+                "comparison_notes": "Target package version not found.",
+            }
 
-        # 2. Measure SQL Recursive CTE
-        t1 = time.perf_counter()
-        sql_res = await self.traverse_dependents_cte(package_id, max_depth=max_depth)
-        sql_duration_ms = (time.perf_counter() - t1) * 1000
+        # 1. Measure graph loading separately
+        t_build_start = time.perf_counter()
+        g = await self.build_in_memory_graph(ecosystem=ecosystem)
+        graph_build_ms = (time.perf_counter() - t_build_start) * 1000
+
+        # 2. Measure pure in-memory Python reverse BFS traversal
+        t_py_start = time.perf_counter()
+        python_res = calculate_blast_radius(g, version_id, max_depth=max_depth)
+        python_duration_ms = (time.perf_counter() - t_py_start) * 1000
+
+        # 3. Measure PostgreSQL/SQLite Recursive CTE traversal
+        t_sql_start = time.perf_counter()
+        sql_res = await self.traverse_dependents_cte(version_id, max_depth=max_depth)
+        sql_duration_ms = (time.perf_counter() - t_sql_start) * 1000
 
         python_node_ids = {str(item["id"]) for item in python_res.affected_packages}
-        sql_node_ids = {str(item["package_id"]) for item in sql_res}
+        sql_node_ids = {str(item["version_id"]) for item in sql_res}
 
         return {
-            "package_id": str(package_id),
-            "package_name": python_res.package_name,
+            "package_id": str(version_id),
+            "package_name": f"{python_res.package_name}@{python_res.package_version}"
+            if python_res.package_version
+            else python_res.package_name,
+            "graph_build_ms": round(graph_build_ms, 3),
             "python_duration_ms": round(python_duration_ms, 3),
             "sql_duration_ms": round(sql_duration_ms, 3),
             "python_nodes_count": len(python_node_ids),
             "sql_nodes_count": len(sql_node_ids),
             "results_match": python_node_ids == sql_node_ids,
             "comparison_notes": (
-                "PostgreSQL CTEs execute entirely in the database engine and avoid Python serialization overhead "
-                "for large subgraphs, while in-memory Python BFS excels when the graph is already cached in memory."
+                f"Graph loading took {graph_build_ms:.2f}ms (measured separately). "
+                "Python BFS ran on the prebuilt version-aware adjacency list; "
+                "SQL Recursive CTE ran directly in the database over package_versions."
             ),
         }

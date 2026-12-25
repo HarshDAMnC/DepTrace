@@ -69,7 +69,28 @@ class Project(Base):
         Float, default=0.0, nullable=False
     )
     health_score: Mapped[float] = mapped_column(Float, default=100.0, nullable=False)
+    health_model_version: Mapped[str] = mapped_column(
+        String(32), default="2.0.0", nullable=False
+    )
+    coverage_percent: Mapped[float] = mapped_column(
+        Float, default=100.0, nullable=False
+    )
+    analysis_status: Mapped[str] = mapped_column(
+        String(32), default="complete", nullable=False
+    )
+    resolved_dependencies_count: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    inferred_dependencies_count: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    unresolved_dependencies_count: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
     analysis_summary: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON_TYPE, nullable=True
+    )
+    graph_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
         JSON_TYPE, nullable=True
     )
 
@@ -116,6 +137,28 @@ class ProjectDependency(Base):
         String(128), default="", nullable=False
     )
     resolved_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    resolved_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID_TYPE,
+        ForeignKey("package_versions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    resolution_status: Mapped[str] = mapped_column(
+        String(32), default="unresolved", nullable=False
+    )
+    resolution_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    dependency_type: Mapped[str] = mapped_column(
+        String(32), default="runtime", nullable=False
+    )
+    environment_marker: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    latest_available_version: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+    is_outdated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    parent_package_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    dependency_path: Mapped[list[str] | None] = mapped_column(JSON_TYPE, nullable=True)
+    vulnerabilities_json: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSON_TYPE, nullable=True
+    )
     is_direct: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_broken: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     broken_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -9,10 +9,14 @@ from pydantic import BaseModel, Field
 
 
 class GraphNode(BaseModel):
-    """Node format compatible with Cytoscape.js and visualization engines."""
+    """Version-aware node representation for graph visualization and analysis."""
 
     id: str
     name: str
+    version: str | None = None
+    label: str | None = None
+    package_id: str | None = None
+    version_id: str | None = None
     ecosystem: str = "pypi"
     latest_version: str | None = None
     depth: int = 0
@@ -22,21 +26,28 @@ class GraphNode(BaseModel):
     in_degree: int = 0
     out_degree: int = 0
     blast_radius_score: float = 0.0
+    resolution_status: str = "resolved"
+    resolution_source: str | None = None
 
 
 class GraphEdge(BaseModel):
-    """Directed edge: source_id (dependent) → target_id (dependency)."""
+    """Directed dependency edge: source_id (dependent) → target_id (dependency)."""
 
     source_id: str
     target_id: str
     version_constraint: str | None = None
     dependency_type: str = "requires_dist"
+    environment_marker: str | None = None
+    resolution_status: str = "resolved"
+    resolution_source: str | None = None
 
 
 class GraphVisualizationResponse(BaseModel):
     """Complete graph structure for visualization."""
 
     root_package_id: str | None = None
+    ecosystem: str = "pypi"
+    revision: int = 1
     nodes: list[GraphNode] = []
     edges: list[GraphEdge] = []
     total_nodes: int = 0
@@ -45,16 +56,18 @@ class GraphVisualizationResponse(BaseModel):
 
 
 class BlastRadiusResponse(BaseModel):
-    """Quantitative blast radius analysis report."""
+    """Quantitative version-aware blast radius analysis report."""
 
     package_id: str
     package_name: str
+    package_version: str | None = None
     total_affected_packages: int
     direct_dependents_count: int
     transitive_dependents_count: int
     max_depth: int
     blast_radius_score: float = 0.0
     algorithm: str = "bfs"
+    graph_build_ms: float = 0.0
     execution_time_ms: float = 0.0
     impact_by_depth: dict[int, list[dict[str, Any]]] = {}
     affected_packages: list[dict[str, Any]] = []
@@ -103,6 +116,7 @@ class TraversalComparisonResponse(BaseModel):
 
     package_id: str
     package_name: str
+    graph_build_ms: float = 0.0
     python_duration_ms: float
     sql_duration_ms: float
     python_nodes_count: int

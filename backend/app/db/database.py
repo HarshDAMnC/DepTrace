@@ -1,6 +1,8 @@
 """Async SQLAlchemy engine and session management."""
 
 from collections.abc import AsyncGenerator
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -8,6 +10,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
@@ -16,24 +19,49 @@ _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
-def get_async_engine(url: str | None = None) -> AsyncEngine:
-    """Return the async engine, creating it on first call.
+def _prepare_async_url_and_kwargs(url: str, is_serverless: bool) -> tuple[str, dict[str, Any]]:
+    """Adapt PostgreSQL SSL query flags for asyncpg and configure serverless pooling."""
+    kwargs: dict[str, Any] = {"pool_pre_ping": True}
+    clean_url = url
 
-    Parameters
-    ----------
-    url:
-        Database URL.  Defaults to ``settings.DATABASE_URL``.
-    """
+    if url.startswith("postgresql+asyncpg://"):
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        connect_args: dict[str, Any] = {}
+
+        sslmode_vals = query.pop("sslmode", [])
+        query.pop("channel_binding", None)
+        if any(v.lower() in ("require", "verify-ca", "verify-full") for v in sslmode_vals):
+            connect_args["ssl"] = "require"
+
+        if connect_args:
+            kwargs["connect_args"] = connect_args
+
+        new_query = urlencode([(k, v) for k, vals in query.items() for v in vals])
+        clean_url = urlunparse(parsed._replace(query=new_query))
+
+        if is_serverless:
+            kwargs["poolclass"] = NullPool
+        else:
+            kwargs["pool_size"] = 20
+            kwargs["max_overflow"] = 10
+    elif is_serverless and not url.startswith("sqlite"):
+        kwargs["poolclass"] = NullPool
+
+    return clean_url, kwargs
+
+
+def get_async_engine(url: str | None = None) -> AsyncEngine:
+    """Return the async engine, creating it on first call."""
     global _engine
     if _engine is None:
+        settings = get_settings()
         if url is None:
-            url = get_settings().DATABASE_URL
-        _engine = create_async_engine(
-            url,
-            pool_size=20,
-            max_overflow=10,
-            pool_pre_ping=True,
+            url = settings.async_database_url()
+        clean_url, engine_kwargs = _prepare_async_url_and_kwargs(
+            url, is_serverless=settings.is_serverless
         )
+        _engine = create_async_engine(clean_url, **engine_kwargs)
     return _engine
 
 
@@ -66,19 +94,13 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Initialise the database engine and session factory.
-
-    Call this during application startup (e.g. in a FastAPI lifespan).
-    """
+    """Initialise the database engine and session factory."""
     engine = get_async_engine()
     get_session_factory(engine)
 
 
 async def close_db() -> None:
-    """Dispose of the engine and release connection-pool resources.
-
-    Call this during application shutdown.
-    """
+    """Dispose of the engine and release connection-pool resources."""
     global _engine
     if _engine is not None:
         await _engine.dispose()
@@ -86,11 +108,7 @@ async def close_db() -> None:
 
 
 def reset_db() -> None:
-    """Reset module-level singletons.
-
-    Intended for use in test fixtures so each test can start with a
-    fresh engine / session factory.
-    """
+    """Reset module-level singletons."""
     global _engine, _session_factory
     _engine = None
     _session_factory = None

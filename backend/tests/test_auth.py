@@ -158,10 +158,19 @@ class TestAuthAPI:
         users = users_resp.json()
         target = next(u for u in users if u["username"] == "test_user")
 
-        promote_resp = await client.patch(
+        # Changing role without step-up auth must be rejected (403)
+        blocked_no_stepup = await client.patch(
             f"/api/v1/auth/users/{target['id']}/role",
             headers=admin_headers,
             json={"role": "analyst"},
+        )
+        assert blocked_no_stepup.status_code == 403
+
+        # Admin can promote user -> analyst after providing current_password step-up verification
+        promote_resp = await client.patch(
+            f"/api/v1/auth/users/{target['id']}/role",
+            headers=admin_headers,
+            json={"role": "analyst", "current_password": "TestPass123!"},
         )
         assert promote_resp.status_code == 200
         assert promote_resp.json()["role"] == "analyst"

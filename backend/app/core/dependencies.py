@@ -1,13 +1,19 @@
-"""FastAPI dependency injection helpers."""
+"""FastAPI dependency injection helpers for DB, JWT authentication, and granular RBAC."""
 
 from collections.abc import AsyncGenerator
 from typing import Annotated, Callable
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, Header, HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rbac import (
+    ROLE_HIERARCHY,
+    ROLE_PERMISSIONS,
+    get_db_permissions_for_role,
+    get_permissions_for_role,
+)
 from app.core.security import decode_access_token
 from app.db.database import get_session_factory
 from app.db.models.user import User
@@ -17,11 +23,7 @@ security = HTTPBearer(auto_error=False)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Yield an async database session.
-
-    The session is committed on successful completion of the request and
-    rolled back if an exception occurs.
-    """
+    """Yield an async database session, committing on success or rolling back on error."""
     factory = get_session_factory()
     async with factory() as session:
         try:
@@ -36,12 +38,12 @@ async def get_optional_user(
     auth: Annotated[HTTPAuthorizationCredentials | None, Security(security)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User | None:
-    """Extract authenticated user if a valid Bearer token is present, else None."""
+    """Extract authenticated user if a valid access Bearer token is present, else None."""
     if not auth or not auth.credentials:
         return None
 
     try:
-        payload = decode_access_token(auth.credentials)
+        payload = decode_access_token(auth.credentials, expected_type="access")
         user_id_str = payload.get("sub")
         if not user_id_str:
             return None
@@ -58,7 +60,7 @@ async def get_current_user(
     auth: Annotated[HTTPAuthorizationCredentials | None, Security(security)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
-    """Require a valid JWT Bearer token and return the active User."""
+    """Require a valid JWT access Bearer token and return the active User."""
     if not auth or not auth.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -66,7 +68,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    payload = decode_access_token(auth.credentials)
+    payload = decode_access_token(auth.credentials, expected_type="access")
     user_id_str = payload.get("sub")
     if not user_id_str:
         raise HTTPException(
@@ -99,67 +101,26 @@ async def get_current_user(
     return user
 
 
-ROLE_HIERARCHY: dict[str, int] = {
-    "user": 1,
-    "analyst": 2,
-    "admin": 3,
-}
+def require_permission(permission_code: str) -> Callable:
+    """Dependency factory enforcing granular DB-backed RBAC permissions at route boundaries."""
 
-ROLE_PERMISSIONS: dict[str, list[str]] = {
-    "guest": [
-        "graph:read_topology",
-        "packages:read",
-        "osv:lookup",
-    ],
-    "user": [
-        "graph:read_topology",
-        "packages:read",
-        "osv:lookup",
-        "projects:create",
-        "projects:read_own",
-        "projects:delete_own",
-    ],
-    "analyst": [
-        "graph:read_topology",
-        "packages:read",
-        "osv:lookup",
-        "osv:scan",
-        "projects:create",
-        "projects:read_all",
-        "projects:delete_own",
-        "graph:blast_radius",
-        "graph:simulate_custom",
-        "graph:compare_traversal",
-        "ingestion:run",
-        "ingestion:read_jobs",
-    ],
-    "admin": [
-        "graph:read_topology",
-        "packages:read",
-        "osv:lookup",
-        "osv:scan",
-        "projects:create",
-        "projects:read_all",
-        "projects:delete_any",
-        "graph:blast_radius",
-        "graph:simulate_custom",
-        "graph:compare_traversal",
-        "ingestion:run",
-        "ingestion:read_jobs",
-        "users:manage",
-        "cache:manage",
-    ],
-}
+    async def permission_checker(
+        current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> User:
+        perms = await get_db_permissions_for_role(db, current_user.role)
+        if permission_code not in perms:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission '{permission_code}' required (current role: '{current_user.role}')",
+            )
+        return current_user
 
-
-def get_permissions_for_role(role: str) -> list[str]:
-    """Return the capability list assigned to a given role."""
-    return ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS["guest"])
+    return permission_checker
 
 
 def require_role(required_role: str) -> Callable:
-    """Dependency factory checking that the current user meets the minimum required role."""
-
+    """Hierarchy helper retained for role-level checks where explicit role floor is needed."""
     required_level = ROLE_HIERARCHY.get(required_role, 99)
 
     async def role_checker(
@@ -177,3 +138,19 @@ def require_role(required_role: str) -> Callable:
         return current_user
 
     return role_checker
+
+
+async def verify_step_up_header(
+    current_user: User,
+    x_step_up_token: str | None = Header(default=None, alias="X-Step-Up-Token"),
+) -> bool:
+    """Validate an X-Step-Up-Token JWT issued specifically to `current_user`."""
+    if not x_step_up_token:
+        return False
+    payload = decode_access_token(x_step_up_token, expected_type="step_up")
+    if payload.get("sub") != str(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Step-up token does not belong to the authenticated actor",
+        )
+    return True

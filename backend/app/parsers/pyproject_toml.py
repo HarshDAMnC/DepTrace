@@ -34,6 +34,7 @@ def parse_pyproject_toml(content: str) -> list[ParsedRequirementItem]:
                     if isinstance(dep, str):
                         for p in parse_requirements_txt(dep):
                             p.is_dev = True
+                            p.dependency_type = "optional"
                             items.append(p)
 
     # 2. Poetry [tool.poetry.dependencies]
@@ -71,6 +72,7 @@ def parse_pyproject_toml(content: str) -> list[ParsedRequirementItem]:
                     specifier=spec,
                     is_dev=True,
                     raw_line=f"{name}={spec}",
+                    dependency_type="dev",
                 )
             )
 

@@ -1,4 +1,4 @@
-"""Graph service layer coordinating algorithms, caching, and database queries."""
+"""Version-aware graph service coordinating O(V+E) algorithms, Redis revisions, and DB queries."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 class GraphService:
-    """Service handling dependency graph analysis and visualization."""
+    """Service handling version-aware dependency graph analysis and visualization."""
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -43,71 +43,75 @@ class GraphService:
         max_depth: int = 3,
         direction: str = "both",
     ) -> GraphVisualizationResponse:
-        """Construct an induced subgraph centered around package_id.
-
-        Parameters
-        ----------
-        direction:
-            - 'forward': only dependencies of package_id
-            - 'reverse': only dependents of package_id (blast radius)
-            - 'both': both dependencies and dependents
-        """
-        pkg = await self.package_repo.get_by_id(package_id)
-        if not pkg:
+        """Construct an induced version-aware subgraph centered around a PackageVersion or Package."""
+        version_id, eco = await self.graph_repo.resolve_version_node_id(package_id)
+        if not version_id or not eco:
             return GraphVisualizationResponse()
 
-        g = await self.graph_repo.build_in_memory_graph(ecosystem=pkg.ecosystem)
+        g = await self.graph_repo.build_in_memory_graph(ecosystem=eco)
+        if version_id not in g.nodes:
+            return GraphVisualizationResponse()
 
-        visited_nodes: set[UUID | str] = {package_id}
-        node_depth_map: dict[UUID | str, int] = {package_id: 0}
+        visited_nodes: set = {version_id}
+        node_depth_map: dict = {version_id: 0}
 
-        # Forward exploration (dependencies)
         if direction in ("forward", "both"):
-            fwd_bfs = bfs_traversal(g, package_id, max_depth=max_depth, reverse=False)
+            fwd_bfs = bfs_traversal(g, version_id, max_depth=max_depth, reverse=False)
             visited_nodes.update(fwd_bfs["visited_nodes"])
             node_depth_map.update(fwd_bfs["node_depths"])
 
-        # Reverse exploration (dependents)
         if direction in ("reverse", "both"):
-            rev_bfs = bfs_traversal(g, package_id, max_depth=max_depth, reverse=True)
+            rev_bfs = bfs_traversal(g, version_id, max_depth=max_depth, reverse=True)
             visited_nodes.update(rev_bfs["visited_nodes"])
             for nid, d in rev_bfs["node_depths"].items():
-                # For dependents, keep the depth negative or mapped
                 if nid not in node_depth_map or d < node_depth_map[nid]:
                     node_depth_map[nid] = d
 
-        # Build induced subgraph
         subgraph = g.subgraph(visited_nodes)
-        has_cycles, _ = detect_cycles(subgraph)
+        has_cycles, cycle_paths = detect_cycles(subgraph)
+        cyclic_nodes = {n for c in cycle_paths for n in c}
 
         nodes_list: list[GraphNode] = []
         for nid in visited_nodes:
             ndata = g.get_node_data(nid)
+            ver = ndata.get("version")
+            name = ndata.get("name", str(nid))
             nodes_list.append(
                 GraphNode(
                     id=str(nid),
-                    name=ndata.get("name", str(nid)),
-                    ecosystem=ndata.get("ecosystem", pkg.ecosystem),
+                    name=name,
+                    version=ver,
+                    label=ndata.get("label") or (f"{name}@{ver}" if ver else name),
+                    package_id=ndata.get("package_id"),
+                    version_id=ndata.get("version_id"),
+                    ecosystem=ndata.get("ecosystem", eco),
                     latest_version=ndata.get("latest_version"),
                     depth=node_depth_map.get(nid, 0),
-                    is_root=(nid == package_id),
+                    is_root=(nid == version_id),
+                    is_cyclic=(nid in cyclic_nodes),
+                    in_degree=subgraph.in_degree(nid),
+                    out_degree=subgraph.out_degree(nid),
+                    resolution_status=ndata.get("resolution_status", "resolved"),
+                    resolution_source=ndata.get("resolution_source"),
                 )
             )
 
-        edges_list: list[GraphEdge] = []
-        for src in visited_nodes:
-            for tgt, edge in subgraph.forward_adj.get(src, {}).items():
-                edges_list.append(
-                    GraphEdge(
-                        source_id=str(src),
-                        target_id=str(tgt),
-                        version_constraint=edge.version_constraint,
-                        dependency_type=edge.dependency_type,
-                    )
-                )
+        edges_list = [
+            GraphEdge(
+                source_id=str(edge.source_id),
+                target_id=str(edge.target_id),
+                version_constraint=edge.version_constraint,
+                dependency_type=edge.dependency_type,
+                environment_marker=edge.environment_marker,
+                resolution_status=edge.resolution_status,
+                resolution_source=edge.resolution_source,
+            )
+            for edge in subgraph.iter_edges()
+        ]
 
         return GraphVisualizationResponse(
-            root_package_id=str(package_id),
+            root_package_id=str(version_id),
+            ecosystem=eco,
             nodes=nodes_list,
             edges=edges_list,
             total_nodes=len(nodes_list),
@@ -116,64 +120,91 @@ class GraphService:
         )
 
     async def get_ecosystem_topology(
-        self, ecosystem: str = "pypi"
+        self,
+        ecosystem: str = "pypi",
+        limit: int = 250,
+        offset: int = 0,
     ) -> GraphVisualizationResponse:
-        """Construct the complete dependency graph with all nodes and edges for an ecosystem."""
+        """Construct the version-aware ecosystem topology graph in O(V + E) with revisioned Redis caching."""
         eco_key = ecosystem.lower()
-        cache_key = f"graph:topology:{eco_key}"
-        cached = await cache_manager.get(cache_key)
-        if cached is not None:
-            return GraphVisualizationResponse.model_validate(cached)
+        revision = await self.graph_repo.get_graph_revision(eco_key)
+        cache_key = f"graph:snapshot:{eco_key}:rev{revision}:l{limit}:o{offset}:v2"
 
-        eco_filter = None if eco_key == "all" else eco_key
-        g = await self.graph_repo.build_in_memory_graph(ecosystem=eco_filter)
-        has_cycles, cycle_paths = detect_cycles(g)
-        cyclic_nodes = {node for cycle in cycle_paths for node in cycle}
+        async def _compute() -> dict:
+            eco_filter = None if eco_key == "all" else eco_key
+            g = await self.graph_repo.build_in_memory_graph(ecosystem=eco_filter)
+            has_cycles, cycle_paths = detect_cycles(g)
+            cyclic_nodes = {node for cycle in cycle_paths for node in cycle}
 
-        nodes_list: list[GraphNode] = []
-        for nid in g.nodes:
-            ndata = g.get_node_data(nid)
-            in_deg = g.in_degree(nid)
-            out_deg = g.out_degree(nid)
-            node_blast = calculate_blast_radius(g, nid, max_depth=10)
-            nodes_list.append(
-                GraphNode(
-                    id=str(nid),
-                    name=ndata.get("name", str(nid)),
-                    ecosystem=ndata.get("ecosystem", eco_key),
-                    latest_version=ndata.get("latest_version"),
-                    depth=out_deg,
-                    is_root=(in_deg == 0),
-                    is_vulnerable=False,
-                    is_cyclic=(nid in cyclic_nodes),
-                    in_degree=in_deg,
-                    out_degree=out_deg,
-                    blast_radius_score=node_blast.blast_radius_score,
-                )
+            all_node_ids = sorted(
+                g.nodes.keys(),
+                key=lambda nid: (
+                    -g.in_degree(nid),
+                    g.get_node_data(nid).get("name", str(nid)),
+                    g.get_node_data(nid).get("version") or "",
+                ),
             )
+            page_ids = all_node_ids[offset : offset + limit]
+            page_set = set(page_ids)
+            total_n = max(1, g.node_count() - 1)
 
-        edges_list: list[GraphEdge] = []
-        for src in g.nodes:
-            for tgt, edge in g.forward_adj.get(src, {}).items():
-                edges_list.append(
-                    GraphEdge(
-                        source_id=str(src),
-                        target_id=str(tgt),
-                        version_constraint=edge.version_constraint,
-                        dependency_type=edge.dependency_type,
+            nodes_list: list[GraphNode] = []
+            for nid in page_ids:
+                ndata = g.get_node_data(nid)
+                in_deg = g.in_degree(nid)
+                out_deg = g.out_degree(nid)
+                ver = ndata.get("version")
+                name = ndata.get("name", str(nid))
+                nodes_list.append(
+                    GraphNode(
+                        id=str(nid),
+                        name=name,
+                        version=ver,
+                        label=ndata.get("label") or (f"{name}@{ver}" if ver else name),
+                        package_id=ndata.get("package_id"),
+                        version_id=ndata.get("version_id"),
+                        ecosystem=ndata.get("ecosystem", eco_key),
+                        latest_version=ndata.get("latest_version"),
+                        depth=out_deg,
+                        is_root=(in_deg == 0),
+                        is_vulnerable=False,
+                        is_cyclic=(nid in cyclic_nodes),
+                        in_degree=in_deg,
+                        out_degree=out_deg,
+                        blast_radius_score=round(min(1.0, in_deg / total_n), 3),
+                        resolution_status=ndata.get("resolution_status", "resolved"),
+                        resolution_source=ndata.get("resolution_source"),
                     )
                 )
 
-        response = GraphVisualizationResponse(
-            root_package_id=None,
-            nodes=nodes_list,
-            edges=edges_list,
-            total_nodes=len(nodes_list),
-            total_edges=len(edges_list),
-            has_cycles=has_cycles,
-        )
-        await cache_manager.set(cache_key, response.model_dump(), ttl_seconds=120)
-        return response
+            edges_list = [
+                GraphEdge(
+                    source_id=str(edge.source_id),
+                    target_id=str(edge.target_id),
+                    version_constraint=edge.version_constraint,
+                    dependency_type=edge.dependency_type,
+                    environment_marker=edge.environment_marker,
+                    resolution_status=edge.resolution_status,
+                    resolution_source=edge.resolution_source,
+                )
+                for edge in g.iter_edges()
+                if edge.source_id in page_set and edge.target_id in page_set
+            ]
+
+            resp = GraphVisualizationResponse(
+                root_package_id=None,
+                ecosystem=eco_key,
+                revision=revision,
+                nodes=nodes_list,
+                edges=edges_list,
+                total_nodes=len(nodes_list),
+                total_edges=len(edges_list),
+                has_cycles=has_cycles,
+            )
+            return resp.model_dump()
+
+        payload, _hit = await cache_manager.get_or_set(cache_key, _compute, ttl_seconds=300)
+        return GraphVisualizationResponse.model_validate(payload)
 
     async def get_blast_radius(
         self,
@@ -181,83 +212,105 @@ class GraphService:
         max_depth: int | None = 10,
         algorithm: str = "bfs",
     ) -> BlastRadiusResponse:
-        """Compute the downstream blast radius for a package using BFS or Recursive CTE."""
-        cache_key = f"graph:blast:{package_id}:{max_depth}:{algorithm}"
-        cached = await cache_manager.get(cache_key)
-        if cached is not None:
-            return BlastRadiusResponse.model_validate(cached)
-
-        t0 = time.perf_counter()
-        if algorithm == "cte":
-            cte_rows = await self.graph_repo.traverse_dependents_cte(
-                package_id, max_depth=max_depth or 10
-            )
-            pkg = await self.package_repo.get_by_id(package_id)
-            pkg_name = pkg.name if pkg else str(package_id)
-
-            g = await self.graph_repo.build_in_memory_graph(
-                ecosystem=pkg.ecosystem if pkg else None
-            )
-            total_nodes = max(2, g.node_count())
-
-            impact_by_depth: dict[int, list[dict]] = {}
-            affected_packages: list[dict] = []
-            direct_count = 0
-            transitive_count = 0
-            max_reached = 0
-
-            for row in sorted(cte_rows, key=lambda r: (r["depth"], r["package_name"])):
-                depth = int(row["depth"])
-                if depth == 0:
-                    continue
-                if depth == 1:
-                    direct_count += 1
-                else:
-                    transitive_count += 1
-                if depth > max_reached:
-                    max_reached = depth
-
-                item = {
-                    "id": row["package_id"],
-                    "name": row["package_name"],
-                    "ecosystem": row["ecosystem"],
-                    "depth": depth,
-                    "is_direct": depth == 1,
-                }
-                affected_packages.append(item)
-                impact_by_depth.setdefault(depth, []).append(item)
-
-            denominator = max(1, total_nodes - 1)
-            raw_score = (direct_count * 1.0 + transitive_count * 0.5) / denominator
-            score = round(min(1.0, max(0.0, raw_score)), 3)
-
-            duration_ms = round((time.perf_counter() - t0) * 1000, 3)
-            response = BlastRadiusResponse(
+        """Compute version-aware downstream blast radius using O(V+E) BFS or Recursive CTE."""
+        version_id, eco = await self.graph_repo.resolve_version_node_id(package_id)
+        if not version_id:
+            return BlastRadiusResponse(
                 package_id=str(package_id),
-                package_name=pkg_name,
-                total_affected_packages=len(affected_packages),
-                direct_dependents_count=direct_count,
-                transitive_dependents_count=transitive_count,
-                max_depth=max_reached,
-                blast_radius_score=score,
-                algorithm="cte",
-                execution_time_ms=duration_ms,
-                impact_by_depth=impact_by_depth,
-                affected_packages=affected_packages,
-                impacted_packages=affected_packages,
-                paths_to_root={},
+                package_name=str(package_id),
+                total_affected_packages=0,
+                direct_dependents_count=0,
+                transitive_dependents_count=0,
+                max_depth=0,
+                blast_radius_score=0.0,
+                algorithm=algorithm,
             )
-        else:
-            g = await self.graph_repo.build_in_memory_graph()
-            result = calculate_blast_radius(g, package_id, max_depth=max_depth)
-            duration_ms = round((time.perf_counter() - t0) * 1000, 3)
+
+        eco_key = (eco or "pypi").lower()
+        revision = await self.graph_repo.get_graph_revision(eco_key)
+        cache_key = f"graph:blast:{version_id}:{max_depth}:{algorithm}:rev{revision}:v2"
+
+        async def _compute() -> dict:
+            if algorithm == "cte":
+                t_sql = time.perf_counter()
+                cte_rows = await self.graph_repo.traverse_dependents_cte(
+                    version_id, max_depth=max_depth or 10
+                )
+                exec_ms = round((time.perf_counter() - t_sql) * 1000, 3)
+
+                g = await self.graph_repo.build_in_memory_graph(ecosystem=eco_key)
+                ndata = g.get_node_data(version_id)
+                pkg_name = ndata.get("name", str(version_id))
+                pkg_ver = ndata.get("version")
+                total_nodes = max(2, g.node_count())
+
+                impact_by_depth: dict[int, list[dict]] = {}
+                affected_packages: list[dict] = []
+                direct_count = 0
+                transitive_count = 0
+                max_reached = 0
+
+                for row in sorted(cte_rows, key=lambda r: (r["depth"], r["package_name"])):
+                    depth = int(row["depth"])
+                    if depth == 0:
+                        continue
+                    if depth == 1:
+                        direct_count += 1
+                    else:
+                        transitive_count += 1
+                    max_reached = max(max_reached, depth)
+
+                    item = {
+                        "id": row["version_id"],
+                        "package_id": row["package_id"],
+                        "name": row["package_name"],
+                        "version": row.get("version"),
+                        "ecosystem": row["ecosystem"],
+                        "depth": depth,
+                        "is_direct": depth == 1,
+                    }
+                    affected_packages.append(item)
+                    impact_by_depth.setdefault(depth, []).append(item)
+
+                denominator = max(1, total_nodes - 1)
+                raw_score = (direct_count * 1.0 + transitive_count * 0.5) / denominator
+                score = round(min(1.0, max(0.0, raw_score)), 3)
+
+                return BlastRadiusResponse(
+                    package_id=str(version_id),
+                    package_name=pkg_name,
+                    package_version=pkg_ver,
+                    total_affected_packages=len(affected_packages),
+                    direct_dependents_count=direct_count,
+                    transitive_dependents_count=transitive_count,
+                    max_depth=max_reached,
+                    blast_radius_score=score,
+                    algorithm="cte",
+                    graph_build_ms=0.0,
+                    execution_time_ms=exec_ms,
+                    impact_by_depth=impact_by_depth,
+                    affected_packages=affected_packages,
+                    impacted_packages=affected_packages,
+                    paths_to_root={},
+                ).model_dump()
+
+            # Python reverse BFS: measure graph load and traversal separately
+            t_build = time.perf_counter()
+            g = await self.graph_repo.build_in_memory_graph(ecosystem=eco_key)
+            build_ms = round((time.perf_counter() - t_build) * 1000, 3)
+
+            t_trav = time.perf_counter()
+            result = calculate_blast_radius(g, version_id, max_depth=max_depth)
+            exec_ms = round((time.perf_counter() - t_trav) * 1000, 3)
+
             payload = result.to_dict()
             payload["algorithm"] = "bfs"
-            payload["execution_time_ms"] = duration_ms
-            response = BlastRadiusResponse(**payload)
+            payload["graph_build_ms"] = build_ms
+            payload["execution_time_ms"] = exec_ms
+            return BlastRadiusResponse(**payload).model_dump()
 
-        await cache_manager.set(cache_key, response.model_dump(), ttl_seconds=120)
-        return response
+        data, _hit = await cache_manager.get_or_set(cache_key, _compute, ttl_seconds=300)
+        return BlastRadiusResponse.model_validate(data)
 
     async def simulate_custom_blast_radius(
         self,
@@ -270,30 +323,34 @@ class GraphService:
         """Simulate blast radius dynamically on arbitrary custom edges and/or the DB graph."""
         t0 = time.perf_counter()
         sim_graph = DependencyGraph()
-        name_to_id: dict[str, str] = {}
 
         if include_ecosystem_graph:
             db_graph = await self.graph_repo.build_in_memory_graph(ecosystem=ecosystem)
             for nid in db_graph.nodes:
                 ndata = db_graph.get_node_data(nid)
                 pkg_name = str(ndata.get("name", nid)).lower()
-                name_to_id[pkg_name] = pkg_name
+                ver = ndata.get("version")
+                key = f"{pkg_name}@{ver}" if "@" in target_package and ver else pkg_name
                 sim_graph.add_node(
-                    pkg_name,
+                    key,
                     name=ndata.get("name", pkg_name),
+                    version=ver,
                     ecosystem=ndata.get("ecosystem", ecosystem),
                     latest_version=ndata.get("latest_version"),
                 )
-            for src in db_graph.nodes:
-                src_name = str(db_graph.get_node_data(src).get("name", src)).lower()
-                for tgt, edge in db_graph.forward_adj.get(src, {}).items():
-                    tgt_name = str(db_graph.get_node_data(tgt).get("name", tgt)).lower()
-                    sim_graph.add_edge(
-                        source_id=src_name,
-                        target_id=tgt_name,
-                        version_constraint=edge.version_constraint,
-                        dependency_type=edge.dependency_type,
-                    )
+            for edge in db_graph.iter_edges():
+                sdata = db_graph.get_node_data(edge.source_id)
+                tdata = db_graph.get_node_data(edge.target_id)
+                sname = str(sdata.get("name", edge.source_id)).lower()
+                tname = str(tdata.get("name", edge.target_id)).lower()
+                skey = f"{sname}@{sdata.get('version')}" if "@" in target_package and sdata.get("version") else sname
+                tkey = f"{tname}@{tdata.get('version')}" if "@" in target_package and tdata.get("version") else tname
+                sim_graph.add_edge(
+                    source_id=skey,
+                    target_id=tkey,
+                    version_constraint=edge.version_constraint,
+                    dependency_type=edge.dependency_type,
+                )
 
         for ce in custom_edges:
             s_name = ce.source.strip().lower()
@@ -321,14 +378,25 @@ class GraphService:
     async def get_shortest_path(
         self, source_id: UUID, target_id: UUID
     ) -> PathResponse:
-        """Find the shortest dependency chain from source to target."""
-        g = await self.graph_repo.build_in_memory_graph()
-        path = find_shortest_path(g, source_id, target_id)
-
-        if not path:
+        """Find the shortest version-aware dependency chain from source to target."""
+        src_ver_id, eco = await self.graph_repo.resolve_version_node_id(source_id)
+        tgt_ver_id, _ = await self.graph_repo.resolve_version_node_id(target_id)
+        if not src_ver_id or not tgt_ver_id:
             return PathResponse(
                 source_id=str(source_id),
                 target_id=str(target_id),
+                path_found=False,
+                distance=0,
+                path_nodes=[],
+            )
+
+        g = await self.graph_repo.build_in_memory_graph(ecosystem=eco)
+        path = find_shortest_path(g, src_ver_id, tgt_ver_id)
+
+        if not path:
+            return PathResponse(
+                source_id=str(src_ver_id),
+                target_id=str(tgt_ver_id),
                 path_found=False,
                 distance=0,
                 path_nodes=[],
@@ -341,25 +409,30 @@ class GraphService:
                 {
                     "id": str(nid),
                     "name": ndata.get("name", str(nid)),
-                    "ecosystem": ndata.get("ecosystem", "pypi"),
+                    "version": ndata.get("version"),
+                    "ecosystem": ndata.get("ecosystem", eco or "pypi"),
                 }
             )
 
         return PathResponse(
-            source_id=str(source_id),
-            target_id=str(target_id),
+            source_id=str(src_ver_id),
+            target_id=str(tgt_ver_id),
             path_found=True,
             distance=len(path) - 1,
             path_nodes=path_nodes,
         )
 
     async def detect_cycles(self, package_id: UUID | None = None) -> CyclesResponse:
-        """Detect circular dependencies across the entire graph or a package's component."""
-        g = await self.graph_repo.build_in_memory_graph()
+        """Detect circular dependencies across the version-aware graph or a node's component."""
+        eco = None
+        ver_id = None
         if package_id is not None:
-            # Subgraph reachable from package_id in either direction
-            fwd = bfs_traversal(g, package_id, max_depth=15, reverse=False)["visited_nodes"]
-            rev = bfs_traversal(g, package_id, max_depth=15, reverse=True)["visited_nodes"]
+            ver_id, eco = await self.graph_repo.resolve_version_node_id(package_id)
+
+        g = await self.graph_repo.build_in_memory_graph(ecosystem=eco)
+        if ver_id is not None and ver_id in g.nodes:
+            fwd = bfs_traversal(g, ver_id, max_depth=15, reverse=False)["visited_nodes"]
+            rev = bfs_traversal(g, ver_id, max_depth=15, reverse=True)["visited_nodes"]
             g = g.subgraph(set(fwd + rev))
 
         has_cycles, cycles = detect_cycles(g)
@@ -369,7 +442,13 @@ class GraphService:
             c_nodes = []
             for nid in cycle:
                 ndata = g.get_node_data(nid)
-                c_nodes.append({"id": str(nid), "name": ndata.get("name", str(nid))})
+                c_nodes.append(
+                    {
+                        "id": str(nid),
+                        "name": ndata.get("name", str(nid)),
+                        "version": ndata.get("version"),
+                    }
+                )
             cycle_details.append(c_nodes)
 
         return CyclesResponse(
@@ -378,11 +457,11 @@ class GraphService:
             cycles=cycle_details,
         )
 
-    async def compare_traversal_engines(
+    async def compare_traversal_performance(
         self, package_id: UUID, max_depth: int = 10
     ) -> TraversalComparisonResponse:
-        """Benchmark Python in-memory BFS against PostgreSQL Recursive CTE."""
+        """Benchmark pure Python BFS traversal against PostgreSQL Recursive CTE."""
         data = await self.graph_repo.compare_traversal_performance(
-            package_id=package_id, max_depth=max_depth
+            identifier=package_id, max_depth=max_depth
         )
         return TraversalComparisonResponse(**data)

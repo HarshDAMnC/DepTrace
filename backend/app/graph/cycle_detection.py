@@ -1,61 +1,70 @@
-"""Cycle detection algorithms using 3-color Depth-First Search."""
+"""Iterative cycle detection using 3-color Depth-First Search (recursion-limit safe)."""
 
 from __future__ import annotations
 
 from enum import Enum
+
 from app.graph.adjacency_list import DependencyGraph, NodeId
 
 
 class NodeColor(Enum):
     WHITE = 0  # Unvisited
-    GRAY = 1   # Currently on the active recursion stack (exploring)
-    BLACK = 2  # Completely processed (all descendants explored)
+    GRAY = 1   # Currently on active path
+    BLACK = 2  # Completely explored
 
 
-def detect_cycles(graph: DependencyGraph) -> tuple[bool, list[list[NodeId]]]:
-    """Detect cycles in the dependency graph using 3-color DFS.
+def detect_cycles(
+    graph: DependencyGraph, max_cycles: int = 500
+) -> tuple[bool, list[list[NodeId]]]:
+    """Detect cycles in the dependency graph using iterative 3-color DFS.
 
-    Returns
-    -------
-    tuple:
-        (has_cycle: bool, cycles: list of cycle paths [A, B, C, A])
+    Iterative execution avoids Python recursion depth limits on deep graphs.
+    Returns ``(has_cycle, list_of_cycle_paths)``.
     """
     colors: dict[NodeId, NodeColor] = {node: NodeColor.WHITE for node in graph.nodes}
-    parent: dict[NodeId, NodeId | None] = {}
     cycles: list[list[NodeId]] = []
     seen_cycle_signatures: set[tuple[NodeId, ...]] = set()
 
-    def _dfs(node: NodeId, path: list[NodeId]) -> None:
-        colors[node] = NodeColor.GRAY
-
-        for neighbor in graph.get_dependencies(node):
-            if colors.get(neighbor) == NodeColor.GRAY:
-                # Cycle detected! Back-edge to an ancestor currently on the recursion stack.
-                if neighbor in path:
-                    idx = path.index(neighbor)
-                    cycle_nodes = path[idx:] + [neighbor]
-
-                    # Canonical signature to deduplicate rotations of the same cycle
-                    cycle_body = cycle_nodes[:-1]
-                    min_idx = cycle_body.index(min(cycle_body, key=str))
-                    normalized_sig = tuple(cycle_body[min_idx:] + cycle_body[:min_idx])
-
-                    if normalized_sig not in seen_cycle_signatures:
-                        seen_cycle_signatures.add(normalized_sig)
-                        cycles.append(cycle_nodes)
-
-            elif colors.get(neighbor) == NodeColor.WHITE:
-                parent[neighbor] = node
-                path.append(neighbor)
-                _dfs(neighbor, path)
-                path.pop()
-
-        colors[node] = NodeColor.BLACK
-
     for start_node in graph.nodes:
-        if colors[start_node] == NodeColor.WHITE:
-            parent[start_node] = None
-            _dfs(start_node, [start_node])
+        if colors[start_node] != NodeColor.WHITE:
+            continue
 
-    has_cycle = len(cycles) > 0
-    return has_cycle, cycles
+        colors[start_node] = NodeColor.GRAY
+        path: list[NodeId] = [start_node]
+        path_index: dict[NodeId, int] = {start_node: 0}
+        # Stack items: [node, iterator_over_dependencies]
+        stack: list[tuple[NodeId, list[NodeId], int]] = [
+            (start_node, graph.get_dependencies(start_node), 0)
+        ]
+
+        while stack:
+            node, neighbors, idx = stack[-1]
+            if idx < len(neighbors):
+                stack[-1] = (node, neighbors, idx + 1)
+                neighbor = neighbors[idx]
+                n_color = colors.get(neighbor, NodeColor.WHITE)
+
+                if n_color == NodeColor.GRAY:
+                    if neighbor in path_index:
+                        start_idx = path_index[neighbor]
+                        cycle_nodes = path[start_idx:] + [neighbor]
+                        cycle_body = cycle_nodes[:-1]
+                        min_idx = cycle_body.index(min(cycle_body, key=str))
+                        normalized_sig = tuple(cycle_body[min_idx:] + cycle_body[:min_idx])
+                        if normalized_sig not in seen_cycle_signatures:
+                            seen_cycle_signatures.add(normalized_sig)
+                            cycles.append(cycle_nodes)
+                            if len(cycles) >= max_cycles:
+                                return True, cycles
+                elif n_color == NodeColor.WHITE:
+                    colors[neighbor] = NodeColor.GRAY
+                    path_index[neighbor] = len(path)
+                    path.append(neighbor)
+                    stack.append((neighbor, graph.get_dependencies(neighbor), 0))
+            else:
+                colors[node] = NodeColor.BLACK
+                stack.pop()
+                popped = path.pop()
+                path_index.pop(popped, None)
+
+    return len(cycles) > 0, cycles

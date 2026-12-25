@@ -16,10 +16,11 @@ class TestGraphAPI:
     @pytest.mark.asyncio
     async def test_get_package_graph_success(self, client, sample_dependency_graph):
         pkg_app = sample_dependency_graph["app"]
+        ver_app = sample_dependency_graph["ver_app"]
         response = await client.get(f"/api/v1/graph/package/{pkg_app.id}")
         assert response.status_code == 200
         data = response.json()
-        assert data["root_package_id"] == str(pkg_app.id)
+        assert data["root_package_id"] == str(ver_app.id)
         assert data["total_nodes"] >= 3
         assert data["total_edges"] >= 2
         assert not data["has_cycles"]
@@ -59,20 +60,21 @@ class TestGraphAPI:
 
     @pytest.mark.asyncio
     async def test_blast_radius_endpoint_bfs_and_cte(self, client, sample_dependency_graph, analyst_headers):
-        pkg_core = sample_dependency_graph["core"]
+        ver_core = sample_dependency_graph["ver_core"]
         for algo in ("bfs", "cte"):
             response = await client.get(
-                f"/api/v1/graph/blast-radius/{pkg_core.id}?algorithm={algo}",
+                f"/api/v1/graph/blast-radius/{ver_core.id}?algorithm={algo}",
                 headers=analyst_headers,
             )
             assert response.status_code == 200
             data = response.json()
-            assert data["package_id"] == str(pkg_core.id)
+            assert data["package_id"] == str(ver_core.id)
             assert data["package_name"] == "core-pkg"
+            assert data["package_version"] == "1.0.0"
             assert data["algorithm"] == algo
             assert data["total_affected_packages"] == 2
-            assert data["direct_dependents_count"] == 1  # service-pkg
-            assert data["transitive_dependents_count"] == 1  # app-pkg
+            assert data["direct_dependents_count"] == 1  # service-pkg@1.0.0
+            assert data["transitive_dependents_count"] == 1  # app-pkg@1.0.0
             assert data["max_depth"] == 2
 
     @pytest.mark.asyncio
@@ -138,15 +140,16 @@ class TestGraphAPI:
 
     @pytest.mark.asyncio
     async def test_compare_traversal_endpoint(self, client, sample_dependency_graph, analyst_headers):
-        pkg_core = sample_dependency_graph["core"]
+        ver_core = sample_dependency_graph["ver_core"]
         response = await client.get(
-            f"/api/v1/graph/compare-traversal/{pkg_core.id}",
+            f"/api/v1/graph/compare-traversal/{ver_core.id}",
             headers=analyst_headers,
         )
         assert response.status_code == 200
         data = response.json()
-        assert data["package_id"] == str(pkg_core.id)
-        assert data["package_name"] == "core-pkg"
+        assert data["package_id"] == str(ver_core.id)
+        assert data["package_name"] == "core-pkg@1.0.0"
+        assert "graph_build_ms" in data
         assert "python_duration_ms" in data
         assert "sql_duration_ms" in data
         assert data["results_match"]

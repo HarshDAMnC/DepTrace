@@ -11,6 +11,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.dependencies import get_db
+from app.core.rate_limit import rate_limiter
+from app.core.rbac import ensure_rbac_seeded
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.models.dependency import DependencyDeclaration
@@ -22,12 +24,12 @@ from app.db.models.vulnerability import Vulnerability
 from app.main import create_app
 from app.redis.client import cache_manager
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test_deptrace.db"
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///./test_deptrace.db")
 
 
 @pytest_asyncio.fixture(scope="function")
 async def test_engine():
-    """Create an isolated SQLite database engine for testing."""
+    """Create an isolated database engine for testing."""
     engine = create_async_engine(
         TEST_DATABASE_URL,
         echo=False,
@@ -43,7 +45,7 @@ async def test_engine():
 
     await engine.dispose()
 
-    if os.path.exists("./test_deptrace.db"):
+    if TEST_DATABASE_URL.startswith("sqlite") and os.path.exists("./test_deptrace.db"):
         try:
             os.remove("./test_deptrace.db")
         except OSError:
@@ -60,6 +62,8 @@ async def test_session(test_engine):
     )
 
     async with session_factory() as session:
+        await ensure_rbac_seeded(session)
+        await session.commit()
         yield session
         await session.rollback()
 
@@ -72,6 +76,10 @@ async def client(test_engine):
         class_=AsyncSession,
         expire_on_commit=False,
     )
+
+    async with session_factory() as seed_session:
+        await ensure_rbac_seeded(seed_session)
+        await seed_session.commit()
 
     app = create_app()
 
@@ -86,12 +94,16 @@ async def client(test_engine):
 
     app.dependency_overrides[get_db] = override_get_db
     cache_manager._memory_cache.clear()
+    cache_manager.reset_metrics()
+    rate_limiter.clear()
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
     cache_manager._memory_cache.clear()
+    cache_manager.reset_metrics()
+    rate_limiter.clear()
     app.dependency_overrides.clear()
 
 
@@ -129,6 +141,11 @@ async def analyst_headers(test_session):
 @pytest_asyncio.fixture
 async def admin_headers(test_session):
     return await _create_role_headers(test_session, "test_admin", "admin")
+
+
+@pytest_asyncio.fixture
+async def super_admin_headers(test_session):
+    return await _create_role_headers(test_session, "test_super_admin", "super_admin")
 
 
 # ---- Sample Data Fixtures ----
@@ -209,20 +226,26 @@ async def sample_dependency_graph(test_session):
     test_session.add_all([ver_app, ver_service, ver_core])
     await test_session.flush()
 
-    # app-pkg -> service-pkg
+    # app-pkg@1.0.0 -> service-pkg@1.0.0
     decl1 = DependencyDeclaration(
         id=uuid.uuid4(),
         source_version_id=ver_app.id,
         target_package_id=pkg_service.id,
+        target_version_id=ver_service.id,
         version_constraint=">=1.0.0",
+        resolution_status="resolved",
+        resolution_source="pinned",
         created_at=now,
     )
-    # service-pkg -> core-pkg
+    # service-pkg@1.0.0 -> core-pkg@1.0.0
     decl2 = DependencyDeclaration(
         id=uuid.uuid4(),
         source_version_id=ver_service.id,
         target_package_id=pkg_core.id,
+        target_version_id=ver_core.id,
         version_constraint=">=1.0.0",
+        resolution_status="resolved",
+        resolution_source="pinned",
         created_at=now,
     )
     test_session.add_all([decl1, decl2])
@@ -232,6 +255,9 @@ async def sample_dependency_graph(test_session):
         "app": pkg_app,
         "service": pkg_service,
         "core": pkg_core,
+        "ver_app": ver_app,
+        "ver_service": ver_service,
+        "ver_core": ver_core,
     }
 
 

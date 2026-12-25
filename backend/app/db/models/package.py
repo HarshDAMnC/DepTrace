@@ -96,6 +96,7 @@ class PackageVersion(Base):
     # Relationships
     package: Mapped["Package"] = relationship(back_populates="versions")
     declared_dependencies: Mapped[list["DependencyDeclaration"]] = relationship(
+        foreign_keys="[DependencyDeclaration.source_version_id]",
         back_populates="source_version",
         cascade="all, delete-orphan",
         lazy="selectin",

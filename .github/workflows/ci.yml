@@ -1,25 +1,30 @@
-name: DepTrace CI Pipeline
+name: DepTrace CI/CD
 
 on:
-  push:
-    branches: [main, master]
   pull_request:
-    branches: [main, master]
+    branches: [main]
+  push:
+    branches: [main]
+
+env:
+  PYTHON_VERSION: "3.12"
 
 jobs:
-  test:
+  quality-and-tests:
+    name: Lint, Migrations, Tests & Docker Build Check
     runs-on: ubuntu-latest
+
     services:
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgrespassword
-          POSTGRES_DB: deptrace_test
+          POSTGRES_DB: deptrace
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres -d deptrace"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
@@ -35,22 +40,121 @@ jobs:
           --health-retries 5
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: "pip"
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
 
-      - name: Install Dependencies
+      - name: Install backend dependencies & lint tooling
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt
-          pip install pytest-asyncio pytest-httpx redis
+          pip install -r backend/requirements.txt ruff
 
-      - name: Run Pytest Suite
+      - name: Run static checks and linting
         run: |
-          cd backend
-          python -m pytest tests/ -v
+          python -m compileall -q backend/app backend/scripts backend/tests locustfile.py
+          ruff check --select E,F --ignore E501 backend/app backend/scripts backend/tests locustfile.py
+
+      - name: Run Alembic migrations against clean PostgreSQL database
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@localhost:5432/deptrace
+          DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgrespassword@localhost:5432/deptrace
+        run: |
+          alembic upgrade head
+          python scripts/seed_demo_data.py
+
+      - name: Run unit, RBAC, graph, and Redis integration tests
+        working-directory: backend
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci-test-secret-key-at-least-32-characters-long
+          DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@localhost:5432/deptrace
+          DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgrespassword@localhost:5432/deptrace
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          pytest tests/ -v --tb=short
+
+      - name: Run PostgreSQL & Redis end-to-end smoke check
+        working-directory: backend
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci-test-secret-key-at-least-32-characters-long
+          DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@localhost:5432/deptrace
+          DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgrespassword@localhost:5432/deptrace
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          python -c "import asyncio; from app.redis.client import cache_manager; from app.db.database import get_session_factory; from sqlalchemy import text;
+          async def check():
+              await cache_manager.init();
+              assert cache_manager.is_connected, 'Redis connection failed';
+              await cache_manager.set('ci:smoke', {'ok': True}, ttl_seconds=10);
+              assert await cache_manager.get('ci:smoke') == {'ok': True};
+              async with get_session_factory()() as s:
+                  r = await s.execute(text('SELECT count(*) FROM packages'));
+                  assert r.scalar() > 0, 'Seeded packages missing';
+              await cache_manager.close();
+              print('PostgreSQL + Redis smoke check passed')
+          asyncio.run(check())"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Docker image builds cleanly (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: false
+          tags: deptrace:ci-check
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish-docker:
+    name: Build and Push Image to Docker Hub
+    needs: quality-and-tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Docker Hub image repository
+        id: meta
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          CUSTOM_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] && [ -z "$CUSTOM_IMAGE" ]; then
+            echo "ERROR: DOCKERHUB_USERNAME secret is not configured." >&2
+            exit 1
+          fi
+          IMAGE_REPO="${CUSTOM_IMAGE:-${DOCKERHUB_USERNAME}/deptrace}"
+          echo "image=${IMAGE_REPO}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push tagged image to Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:sha-${{ github.sha }}
+            ${{ steps.meta.outputs.image }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

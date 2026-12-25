@@ -221,20 +221,27 @@ class PackageRepository:
         target_package_id: UUID,
         version_constraint: str | None = None,
         dependency_type: str = "requires_dist",
+        target_version_id: UUID | None = None,
+        environment_marker: str | None = None,
+        resolution_status: str = "constraint_only",
+        resolution_source: str | None = None,
     ) -> tuple[DependencyDeclaration, bool]:
-        """Create a dependency declaration if it does not already exist.
-
-        Returns ``(declaration_obj, created)``. Uses a SAVEPOINT so outer
-        transactions are not invalidated by duplicate constraints.
-        """
+        """Create a dependency declaration if an identical edge does not already exist."""
         stmt = select(DependencyDeclaration).where(
             DependencyDeclaration.source_version_id == source_version_id,
             DependencyDeclaration.target_package_id == target_package_id,
             DependencyDeclaration.dependency_type == dependency_type,
+            DependencyDeclaration.version_constraint == version_constraint,
+            DependencyDeclaration.environment_marker == environment_marker,
         )
         result = await self.db.execute(stmt)
-        existing = result.scalar_one_or_none()
+        existing = result.scalars().first()
         if existing:
+            if target_version_id and existing.target_version_id is None:
+                existing.target_version_id = target_version_id
+                existing.resolution_status = resolution_status
+                existing.resolution_source = resolution_source
+                await self.db.flush()
             return existing, False
 
         try:
@@ -242,8 +249,12 @@ class PackageRepository:
                 decl = DependencyDeclaration(
                     source_version_id=source_version_id,
                     target_package_id=target_package_id,
+                    target_version_id=target_version_id,
                     version_constraint=version_constraint,
                     dependency_type=dependency_type,
+                    environment_marker=environment_marker,
+                    resolution_status=resolution_status,
+                    resolution_source=resolution_source,
                 )
                 self.db.add(decl)
                 await self.db.flush()
@@ -251,7 +262,7 @@ class PackageRepository:
             return decl, True
         except IntegrityError:
             result = await self.db.execute(stmt)
-            existing = result.scalar_one_or_none()
+            existing = result.scalars().first()
             if existing:
                 return existing, False
             raise

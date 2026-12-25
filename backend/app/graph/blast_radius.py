@@ -1,20 +1,21 @@
-"""Blast-radius analysis and dependency centrality calculations."""
+"""O(V + E) blast-radius analysis and dependency centrality calculations."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from app.graph.adjacency_list import DependencyGraph, NodeId
-from app.graph.traversal import bfs_traversal, find_shortest_path
+from app.graph.traversal import bfs_traversal, reconstruct_path_from_parents
 
 
 @dataclass
 class BlastRadiusResult:
-    """Quantitative result of a package blast-radius calculation."""
+    """Quantitative result of a package-version blast-radius calculation."""
 
     package_id: NodeId
     package_name: str
+    package_version: str | None
     total_affected_packages: int
     direct_dependents_count: int
     transitive_dependents_count: int
@@ -28,6 +29,7 @@ class BlastRadiusResult:
         return {
             "package_id": str(self.package_id),
             "package_name": self.package_name,
+            "package_version": self.package_version,
             "total_affected_packages": self.total_affected_packages,
             "direct_dependents_count": self.direct_dependents_count,
             "transitive_dependents_count": self.transitive_dependents_count,
@@ -45,21 +47,22 @@ def calculate_blast_radius(
     package_id: NodeId,
     max_depth: int | None = None,
 ) -> BlastRadiusResult:
-    """Calculate the downstream blast radius if `package_id` is compromised/broken.
+    """Calculate downstream blast radius for a specific package-version node in O(V + E).
 
-    Uses reverse BFS traversal (dependency → dependents) to find all
-    direct and indirect packages relying upon package_id.
+    Uses a single reverse BFS pass with parent tracking so shortest dependency paths
+    from each affected node back to the target are reconstructed directly without
+    running a separate path search per affected node.
     """
     node_data = graph.get_node_data(package_id)
     pkg_name = node_data.get("name", str(package_id))
+    pkg_version = node_data.get("version") or node_data.get("latest_version")
 
-    # Reverse BFS from target package
     bfs_result = bfs_traversal(graph, package_id, max_depth=max_depth, reverse=True)
 
     node_depths: dict[NodeId, int] = bfs_result["node_depths"]
     levels: dict[int, list[NodeId]] = bfs_result["levels"]
+    parents: dict[NodeId, NodeId | None] = bfs_result["parents"]
 
-    # Exclude root node itself from affected counts
     affected_nodes = [nid for nid in bfs_result["visited_nodes"] if nid != package_id]
     direct_dependents = [nid for nid, depth in node_depths.items() if depth == 1]
     transitive_dependents = [nid for nid, depth in node_depths.items() if depth > 1]
@@ -77,6 +80,7 @@ def calculate_blast_radius(
             item = {
                 "id": str(nid),
                 "name": ndata.get("name", str(nid)),
+                "version": ndata.get("version") or ndata.get("latest_version"),
                 "ecosystem": ndata.get("ecosystem", "pypi"),
                 "depth": depth,
                 "is_direct": depth == 1,
@@ -84,9 +88,8 @@ def calculate_blast_radius(
             level_items.append(item)
             affected_packages.append(item)
 
-            # Find shortest path from dependent to the compromised package
-            # Forward path from nid to package_id
-            path = find_shortest_path(graph, nid, package_id, reverse=False)
+            # Reconstruct forward path: affected_node -> ... -> target_node
+            path = reconstruct_path_from_parents(parents, nid, reverse_direction=True)
             if path:
                 paths_to_root[str(nid)] = [str(p) for p in path]
 
@@ -100,6 +103,7 @@ def calculate_blast_radius(
     return BlastRadiusResult(
         package_id=package_id,
         package_name=pkg_name,
+        package_version=pkg_version,
         total_affected_packages=len(affected_nodes),
         direct_dependents_count=len(direct_dependents),
         transitive_dependents_count=len(transitive_dependents),
@@ -112,15 +116,14 @@ def calculate_blast_radius(
 
 
 def compute_graph_metrics(graph: DependencyGraph) -> dict[str, Any]:
-    """Compute centrality and architectural metrics for the whole graph."""
-    metrics: dict[str, Any] = {}
+    """Compute centrality and architectural metrics for the whole graph in O(V)."""
     highest_in_degree = 0
     highest_out_degree = 0
     high_impact_package = None
 
     for nid in graph.nodes:
-        in_deg = graph.in_degree(nid)    # Dependents count (blast radius)
-        out_deg = graph.out_degree(nid)  # Dependencies count
+        in_deg = graph.in_degree(nid)
+        out_deg = graph.out_degree(nid)
 
         if in_deg > highest_in_degree:
             highest_in_degree = in_deg
@@ -128,9 +131,10 @@ def compute_graph_metrics(graph: DependencyGraph) -> dict[str, Any]:
         if out_deg > highest_out_degree:
             highest_out_degree = out_deg
 
-    metrics["total_nodes"] = graph.node_count()
-    metrics["total_edges"] = graph.edge_count()
-    metrics["highest_dependents_count"] = highest_in_degree
-    metrics["highest_dependencies_count"] = highest_out_degree
-    metrics["highest_impact_package_id"] = str(high_impact_package) if high_impact_package else None
-    return metrics
+    return {
+        "total_nodes": graph.node_count(),
+        "total_edges": graph.edge_count(),
+        "highest_dependents_count": highest_in_degree,
+        "highest_dependencies_count": highest_out_degree,
+        "highest_impact_package_id": str(high_impact_package) if high_impact_package else None,
+    }

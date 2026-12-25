@@ -2,17 +2,17 @@ services:
   db:
     image: postgres:16-alpine
     container_name: deptrace-postgres
-    restart: always
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
-      POSTGRES_DB: deptrace
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
+      POSTGRES_DB: ${POSTGRES_DB:-deptrace}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d deptrace"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-deptrace}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -20,7 +20,8 @@ services:
   redis:
     image: redis:7-alpine
     container_name: deptrace-redis
-    restart: always
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
@@ -36,41 +37,93 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: deptrace-backend
-    restart: always
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@db:5432/deptrace
-      DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgrespassword@db:5432/deptrace
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@db:5432/${POSTGRES_DB:-deptrace}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@db:5432/${POSTGRES_DB:-deptrace}
       REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: production-super-secret-key-change-in-env
+      SECRET_KEY: ${SECRET_KEY:-local-dev-compose-secret-change-for-production}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 30
-      REFRESH_TOKEN_EXPIRE_DAYS: 7
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
       PYPI_BASE_URL: https://pypi.org/pypi
+      NPM_BASE_URL: https://registry.npmjs.org
       OSV_BASE_URL: https://api.osv.dev/v1
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      SUPER_ADMIN_USERNAME: ${SUPER_ADMIN_USERNAME:-}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
       APP_NAME: DepTrace
-      DEBUG: "false"
+      DEBUG: ${DEBUG:-false}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
     command: >
       sh -c "alembic upgrade head &&
-             python scripts/seed_demo_data.py &&
+             if [ \"$SEED_DEMO_DATA\" = \"true\" ]; then python scripts/seed_demo_data.py; fi &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: deptrace-worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@db:5432/${POSTGRES_DB:-deptrace}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@db:5432/${POSTGRES_DB:-deptrace}
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-local-dev-compose-secret-change-for-production}
+      PYPI_BASE_URL: https://pypi.org/pypi
+      NPM_BASE_URL: https://registry.npmjs.org
+      OSV_BASE_URL: https://api.osv.dev/v1
+      INGESTION_CONCURRENCY: ${INGESTION_CONCURRENCY:-4}
+      INGESTION_MAX_DEPTH: ${INGESTION_MAX_DEPTH:-3}
+      INGESTION_TIMEOUT: ${INGESTION_TIMEOUT:-30}
+    healthcheck:
+      disable: true
+    command: ["python", "-m", "app.workers.ingestion_worker"]
 
   locust:
     image: locustio/locust:2.32.6
     container_name: deptrace-locust
     profiles: ["loadtest"]
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    environment:
+      DEPTRACE_DEV_USER: ${DEPTRACE_DEV_USER:-developer}
+      DEPTRACE_DEV_PASS: ${DEPTRACE_DEV_PASS:-dev123}
+      DEPTRACE_ANALYST_USER: ${DEPTRACE_ANALYST_USER:-analyst}
+      DEPTRACE_ANALYST_PASS: ${DEPTRACE_ANALYST_PASS:-analyst123}
     ports:
       - "8089:8089"
     volumes:
-      - ./locustfile.py:/mnt/locust/locustfile.py
+      - ./locustfile.py:/mnt/locust/locustfile.py:ro
     command: -f /mnt/locust/locustfile.py --host http://backend:8000
 
 volumes:
