@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 from typing import Any, Callable, Coroutine
-from uuid import UUID
 
 from app.redis.client import cache_manager
 

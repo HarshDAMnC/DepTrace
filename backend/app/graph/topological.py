@@ -7,7 +7,7 @@ from typing import Any
 
 from app.graph.adjacency_list import DependencyGraph, NodeId
 from app.graph.cycle_detection import detect_cycles
-from app.graph.components import condense_dag, CondensedNode
+from app.graph.components import condense_dag
 
 
 def topological_sort(graph: DependencyGraph) -> tuple[bool, list[Any]]:

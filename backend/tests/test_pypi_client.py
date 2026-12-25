@@ -9,7 +9,6 @@ from app.ingestion.pypi_client import (
     PyPIPackageInfo,
     PackageNotFoundError,
     PyPIClientError,
-    RateLimitError,
 )
 from tests.conftest import MOCK_PYPI_RESPONSE, MOCK_PYPI_RESPONSE_MINIMAL
 

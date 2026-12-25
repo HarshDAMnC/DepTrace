@@ -1,15 +1,13 @@
 """Security test suite for granular RBAC, anti-escalation, step-up auth, tokens, and cache isolation."""
 
-import uuid
-from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
+from datetime import timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.security import create_access_token
-from app.db.models.governance import AuditLog
 from app.db.models.user import User
 from app.redis.client import CacheManager
 
@@ -126,7 +124,7 @@ class TestRBACAndPrivilegeEscalation:
         audit_resp = await client.get("/api/v1/admin/audit-logs", headers=super_admin_headers)
         assert audit_resp.status_code == 200
         logs = audit_resp.json()
-        assert any(l["action"] == "role_assign" and l["status"] == "success" for l in logs)
+        assert any(entry["action"] == "role_assign" and entry["status"] == "success" for entry in logs)
         assert "TestPass123!" not in str(logs)
 
     async def test_missing_wrong_and_expired_step_up_auth_rejected(

@@ -1,6 +1,5 @@
 """Tests for database models and constraints."""
 
-import uuid
 from datetime import datetime, timezone
 
 import pytest

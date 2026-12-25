@@ -14,8 +14,6 @@ from sqlalchemy import (
     Integer,
     JSON,
     String,
-    Text,
-    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.dialects.postgresql import JSONB

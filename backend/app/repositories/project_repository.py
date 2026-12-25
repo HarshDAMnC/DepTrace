@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models.project import Project, ProjectDependency
+from app.db.models.project import Project
 
 
 class ProjectRepository:

@@ -1,7 +1,6 @@
 """Parser for pyproject.toml manifests (PEP 621 & Poetry)."""
 
 import tomllib
-from typing import Any
 
 from app.parsers.requirements_txt import ParsedRequirementItem, parse_requirements_txt
 

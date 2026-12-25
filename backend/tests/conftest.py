@@ -3,9 +3,7 @@
 import os
 import uuid
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock
 
-import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -16,11 +14,8 @@ from app.core.rbac import ensure_rbac_seeded
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.models.dependency import DependencyDeclaration
-from app.db.models.ingestion import IngestionJob
 from app.db.models.package import Package, PackageVersion
 from app.db.models.user import User
-from app.db.models.project import Project, ProjectDependency
-from app.db.models.vulnerability import Vulnerability
 from app.main import create_app
 from app.redis.client import cache_manager
 

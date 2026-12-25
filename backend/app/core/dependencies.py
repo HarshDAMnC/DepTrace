@@ -10,9 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rbac import (
     ROLE_HIERARCHY,
-    ROLE_PERMISSIONS,
     get_db_permissions_for_role,
-    get_permissions_for_role,
 )
 from app.core.security import decode_access_token
 from app.db.database import get_session_factory
