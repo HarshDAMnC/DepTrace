@@ -204,6 +204,8 @@ class GraphService:
             return resp.model_dump()
 
         payload, _hit = await cache_manager.get_or_set(cache_key, _compute, ttl_seconds=300)
+        if payload.get("total_nodes", 0) == 0:
+            await cache_manager.delete(cache_key)
         return GraphVisualizationResponse.model_validate(payload)
 
     async def get_blast_radius(

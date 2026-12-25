@@ -11,6 +11,7 @@ from app.core.rbac import ensure_rbac_seeded
 from app.core.security import hash_password
 from app.db.database import close_db, get_session_factory, init_db
 from app.db.models.package import Package, PackageVersion
+from app.repositories.graph_repository import GraphRepository
 from app.repositories.package_repository import PackageRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import bootstrap_super_admin
@@ -143,6 +144,8 @@ async def seed_data() -> None:
             if decl_created:
                 created_decls += 1
 
+        if created_pkgs > 0 or created_decls > 0:
+            await GraphRepository(db).bump_graph_revision("pypi")
         await db.commit()
 
         # Idempotently seed demonstration accounts for local/dev RBAC testing

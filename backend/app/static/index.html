@@ -900,18 +900,25 @@ fastapi@0.100.0 -> starlette@0.27.0</textarea>
         document.getElementById('ov-vulns').innerText = '--';
         projEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.84rem;">Sign in to view your analyzed projects.</div>';
       } else {
-        const res = await fetch('/api/v1/projects/summary', { headers: authHeaders() });
-        if (res.ok) {
-          const s = await res.json();
-          document.getElementById('ov-projects').innerText = s.projects_analyzed;
-          document.getElementById('ov-health').innerText = s.projects_analyzed ? `${s.average_health_score}` : '--';
-          document.getElementById('ov-unresolved').innerText = s.total_unresolved_issues;
-          document.getElementById('ov-vulns').innerText = s.total_vulnerabilities;
-          projEl.innerHTML = s.recent_projects.length
-            ? `<table><thead><tr><th>PROJECT</th><th>ECO</th><th>HEALTH</th><th>STATUS</th></tr></thead><tbody>${
-                s.recent_projects.map(p => `<tr style="cursor:pointer;" onclick="openProjectFromOverview('${p.id}')"><td><strong>${escapeHtml(p.name)}</strong></td><td>${escapeHtml(p.ecosystem)}</td><td>${p.health_score}</td><td><span class="badge ${p.analysis_status === 'complete' ? 'badge-ok' : 'badge-vuln'}">${escapeHtml(p.analysis_status)}</span></td></tr>`).join('')
-              }</tbody></table>`
-            : '<div style="color:var(--text-muted);">No projects analyzed yet. Go to Project Analysis to scan your first manifest.</div>';
+        try {
+          const res = await fetch('/api/v1/projects/summary', { headers: authHeaders() });
+          if (res.ok) {
+            const s = await res.json();
+            document.getElementById('ov-projects').innerText = s.projects_analyzed;
+            document.getElementById('ov-health').innerText = s.projects_analyzed ? `${s.average_health_score}` : '--';
+            document.getElementById('ov-unresolved').innerText = s.total_unresolved_issues;
+            document.getElementById('ov-vulns').innerText = s.total_vulnerabilities;
+            projEl.innerHTML = s.recent_projects.length
+              ? `<table><thead><tr><th>PROJECT</th><th>ECO</th><th>HEALTH</th><th>STATUS</th></tr></thead><tbody>${
+                  s.recent_projects.map(p => `<tr style="cursor:pointer;" onclick="openProjectFromOverview('${p.id}')"><td><strong>${escapeHtml(p.name)}</strong></td><td>${escapeHtml(p.ecosystem)}</td><td>${p.health_score}</td><td><span class="badge ${p.analysis_status === 'complete' ? 'badge-ok' : 'badge-vuln'}">${escapeHtml(p.analysis_status)}</span></td></tr>`).join('')
+                }</tbody></table>`
+              : '<div style="color:var(--text-muted);">No projects analyzed yet. Go to Project Analysis to scan your first manifest.</div>';
+          } else {
+            const errData = await res.json().catch(() => ({}));
+            projEl.innerHTML = `<div style="color:var(--accent-amber); font-size:0.84rem;">Unable to load projects (${res.status}: ${escapeHtml(errData.detail || 'session or DB error')}). Try signing in again.</div>`;
+          }
+        } catch (err) {
+          projEl.innerHTML = `<div style="color:var(--accent-crimson); font-size:0.84rem;">Network error loading project summary: ${escapeHtml(err.message)}</div>`;
         }
       }
 
